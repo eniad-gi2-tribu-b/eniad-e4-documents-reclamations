@@ -1,4 +1,4 @@
-package document_service;
+package ma.eniad.gestion.document;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
