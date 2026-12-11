@@ -1,13 +1,13 @@
-package document_service;
+package ma.eniad.gestion.reclamation;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
-public class DocumentServiceApplication {
+public class ReclamationServiceApplication {
 
 	public static void main(String[] args) {
-		SpringApplication.run(DocumentServiceApplication.class, args);
+		SpringApplication.run(ReclamationServiceApplication.class, args);
 	}
 
 }
