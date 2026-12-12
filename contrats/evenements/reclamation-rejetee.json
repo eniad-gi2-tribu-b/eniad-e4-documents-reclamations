@@ -1,0 +1,14 @@
+{
+    "eventId": "3cbee36d-a7f3-47da-b3bf-79c83c52c7dc",
+    "type": "ReclamationRejetee",
+    "version": 1,
+    "occurredAt": "2026-12-22T15:45:00Z",
+    "source": "reclamation-service",
+    "payload": {
+        "reclamationId": 16,
+        "numero": "REC-2026-0016",
+        "pvId": 1,
+        "elementCode": "AIIR2105",
+        "reponse": "La note est conforme à la copie après revérification."
+    }
+}

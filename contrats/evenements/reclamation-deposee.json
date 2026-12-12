@@ -1,0 +1,14 @@
+{
+    "eventId": "ab905b50-3935-4101-8240-293f8da0f613",
+    "type": "ReclamationDeposee",
+    "version": 1,
+    "occurredAt": "2026-12-21T09:05:00Z",
+    "source": "reclamation-service",
+    "payload": {
+        "reclamationId": 15,
+        "numero": "REC-2026-0015",
+        "pvId": 1,
+        "elementCode": "AIIR2505",
+        "enseignantMatricule": "ens042"
+    }
+}

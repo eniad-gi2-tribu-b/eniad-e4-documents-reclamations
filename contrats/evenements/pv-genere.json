@@ -1,0 +1,13 @@
+{
+    "eventId": "7798728f-64dc-494e-9db4-74fec8baf075",
+    "type": "PvGenere",
+    "version": 1,
+    "occurredAt": "2026-12-20T10:15:00Z",
+    "source": "document-service",
+    "payload": {
+        "documentId": "99bbfa6d-7ede-41b2-9291-9af4171432da",
+        "pvId": 1,
+        "type": "Pv_PROVISOIRE",
+        "version": 1
+    }
+}

@@ -1,0 +1,405 @@
+openapi: 3.0.3
+info:
+  title: document-service
+  version: 1.0.0
+  description: |
+    Gestion ENIAD, équipe E4. PV en PDF (F12), archives (F13), exports des redoublants (F16),
+    relevés et attestations vérifiables (P7, bonus), pièces jointes de réclamation.
+    Port : 8085. Stockage des fichiers : MinIO (bucket par année, clé type/pvId/version.pdf).
+    La base ne contient que les métadonnées.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway (le front-end ne parle qu'à la Gateway)
+security:
+  - bearerAuth: []
+tags:
+  - name: Documents
+  - name: Archives
+paths:
+  /api/documents/pv/{pvId}:
+    post:
+      tags: [Documents]
+      summary: Générer le PV de délibération (provisoire ou définitif selon le statut)
+      description: "Rôle : SCOLARITE. Données lues dans notes-service (Feign GET /api/pv/{id}/deliberation)."
+      parameters:
+        - $ref: '#/components/parameters/PvId'
+      responses:
+        '201':
+          description: PV généré (nouvelle version si le PV existe déjà)
+          headers:
+            Location:
+              schema: { type: string }
+              example: /api/documents/b7e1c3a0-5d2e-4f6a-9c1b-3a8d5e7f9012
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              example:
+                id: b7e1c3a0-5d2e-4f6a-9c1b-3a8d5e7f9012
+                type: PV_PROVISOIRE
+                anneeUniversitaire: 2025-2026
+                pvId: 1
+                etudiantNumero: null
+                version: 1
+                nomFichier: PV_1_v1.pdf
+                typeMime: application/pdf
+                tailleOctets: 184320
+                sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                cleStockage: PV_PROVISOIRE/1/1.pdf
+                dateGeneration: 2026-12-20T10:15:00Z
+                generePar: scolarite01
+                archive: false
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+  /api/documents:
+    get:
+      tags: [Documents]
+      summary: Rechercher des documents (F8)
+      description: "Rôle : personnel (SCOLARITE, DIRECTION, COORDONNATEUR, ENSEIGNANT)."
+      parameters:
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/TypeDocument' } }
+        - { name: annee, in: query, schema: { type: string, example: 2025-2026 } }
+        - { name: pvId, in: query, schema: { type: integer, format: int64 } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Page de documents
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageDocument' }
+              example:
+                content:
+                  - id: b7e1c3a0-5d2e-4f6a-9c1b-3a8d5e7f9012
+                    type: PV_PROVISOIRE
+                    anneeUniversitaire: 2025-2026
+                    pvId: 1
+                    etudiantNumero: null
+                    version: 1
+                    nomFichier: PV_1_v1.pdf
+                    typeMime: application/pdf
+                    tailleOctets: 184320
+                    sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+                    cleStockage: PV_PROVISOIRE/1/1.pdf
+                    dateGeneration: 2026-12-20T10:15:00Z
+                    generePar: scolarite01
+                    archive: false
+                totalElements: 1
+                totalPages: 1
+                number: 0
+                size: 20
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+  /api/documents/{id}/contenu:
+    get:
+      tags: [Documents]
+      summary: Télécharger un document (URL présignée MinIO valable 5 minutes)
+      description: |
+        Un PV n'est accessible qu'au personnel. Un relevé ou une attestation : à l'étudiant concerné
+        et au personnel. Une pièce jointe : à l'étudiant, à l'enseignant destinataire de la
+        réclamation et à la scolarité.
+      parameters:
+        - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: URL de téléchargement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UrlTelechargement' }
+              example:
+                url: http://localhost:9000/eniad-2025-2026/PV_PROVISOIRE/1/1.pdf?X-Amz-Expires=300
+                expireA: 2026-12-20T10:20:00Z
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+  /api/documents/pieces-jointes:
+    post:
+      tags: [Documents]
+      summary: Déposer la pièce jointe d'une réclamation
+      description: "Rôle : ETUDIANT. PDF, JPG ou PNG, 5 Mo au plus. Type enregistré : PIECE_RECLAMATION."
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [fichier]
+              properties:
+                fichier: { type: string, format: binary }
+      responses:
+        '201':
+          description: Pièce jointe enregistrée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              example:
+                id: 0c5d7e2a-1b3f-4a6c-8d9e-4f5a6b7c8d90
+                type: PIECE_RECLAMATION
+                anneeUniversitaire: 2025-2026
+                pvId: 1
+                etudiantNumero: '123456'
+                version: 1
+                nomFichier: justificatif.pdf
+                typeMime: application/pdf
+                tailleOctets: 102400
+                sha256: 2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae
+                cleStockage: PIECE_RECLAMATION/1/1.pdf
+                dateGeneration: 2026-12-21T09:00:00Z
+                generePar: '123456'
+                archive: false
+        '400': { $ref: '#/components/responses/Erreur' }
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '422': { $ref: '#/components/responses/Erreur' }
+  /api/documents/redoublants:
+    post:
+      tags: [Documents]
+      summary: Exporter la liste arrêtée des redoublants (F16)
+      description: "Rôle : SCOLARITE. PDF, ou XLSX via Apache POI, une ligne par étudiant et ses modules à repasser."
+      parameters:
+        - { name: annee, in: query, required: true, schema: { type: string, example: 2025-2026 } }
+        - { name: filiere, in: query, required: true, schema: { type: string, example: GINF } }
+        - { name: format, in: query, required: true, schema: { type: string, enum: [pdf, xlsx] } }
+      responses:
+        '201':
+          description: Export généré
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              example:
+                id: d1a2b3c4-e5f6-4a7b-8c9d-0e1f2a3b4c5d
+                type: LISTE_REDOUBLANTS_XLSX
+                anneeUniversitaire: 2025-2026
+                pvId: null
+                etudiantNumero: null
+                version: 1
+                nomFichier: redoublants_GINF_2025-2026.xlsx
+                typeMime: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+                tailleOctets: 20480
+                sha256: fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9
+                cleStockage: LISTE_REDOUBLANTS_XLSX/0/1.xlsx
+                dateGeneration: 2026-12-22T11:00:00Z
+                generePar: scolarite01
+                archive: false
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+  /api/documents/releves/moi:
+    post:
+      tags: [Documents]
+      summary: Générer mon relevé de notes avec QR code (P7, bonus)
+      description: "Rôle : ETUDIANT, pour un PV définitif. Le numero_etudiant est lu dans le jeton."
+      parameters:
+        - { name: pvId, in: query, required: true, schema: { type: integer, format: int64 } }
+      responses:
+        '201':
+          description: Relevé généré
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Document' }
+              example:
+                id: e2b3c4d5-f6a7-4b8c-9d0e-1f2a3b4c5d6e
+                type: RELEVE_NOTES
+                anneeUniversitaire: 2025-2026
+                pvId: 1
+                etudiantNumero: '123456'
+                version: 1
+                nomFichier: releve_123456_PV1.pdf
+                typeMime: application/pdf
+                tailleOctets: 90112
+                sha256: 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b
+                cleStockage: RELEVE_NOTES/1/1.pdf
+                dateGeneration: 2026-12-23T08:30:00Z
+                generePar: '123456'
+                archive: false
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '409': { $ref: '#/components/responses/Erreur' }
+  /api/documents/verification/{sha256}:
+    get:
+      tags: [Documents]
+      summary: Vérifier l'authenticité d'un document (P7, bonus)
+      description: Seule route publique, configurée sans authentification dans la Gateway. Aucune note n'est renvoyée.
+      security: []
+      parameters:
+        - { name: sha256, in: path, required: true, schema: { type: string, example: 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b } }
+      responses:
+        '200':
+          description: Résultat de la vérification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verification' }
+              example:
+                valide: true
+                type: RELEVE_NOTES
+                dateGeneration: 2026-12-23T08:30:00Z
+        '404': { $ref: '#/components/responses/Erreur' }
+  /api/archives/{annee}/cloture:
+    post:
+      tags: [Archives]
+      summary: Clôturer une année universitaire (F13)
+      description: |
+        Rôle : DIRECTION. Refusé (409) si un PV de l'année n'est pas DEFINITIF
+        (vérification Feign auprès de notes-service). Marque les documents de l'année comme
+        archivés (lecture seule), enregistre la clôture et publie AnneeCloturee.
+      parameters:
+        - { name: annee, in: path, required: true, schema: { type: string, example: 2025-2026 } }
+      responses:
+        '200':
+          description: Année clôturée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClotureAnnee' }
+              example:
+                anneeUniversitaire: 2025-2026
+                dateCloture: 2026-12-24T16:00:00Z
+                clotureePar: direction01
+                nombreDocuments: 42
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '409':
+          description: Un PV de l'année n'est pas définitif, ou l'année est déjà clôturée
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+              example:
+                type: https://gestion.eniad/erreurs/pv-non-definitif
+                title: PV non définitif
+                status: 409
+                detail: Au moins un PV de l'année 2025-2026 n'est pas définitif.
+                instance: /api/archives/2025-2026/cloture
+                code: PV_NON_DEFINITIF
+  /api/archives:
+    get:
+      tags: [Archives]
+      summary: Consulter les archives
+      description: "Rôle : personnel. Consultation par année, type, filière et semestre."
+      parameters:
+        - { name: annee, in: query, schema: { type: string, example: 2025-2026 } }
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/TypeDocument' } }
+        - { name: filiere, in: query, schema: { type: string, example: GINF } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Page de documents archivés
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageDocument' }
+              example:
+                content:
+                  - id: b7e1c3a0-5d2e-4f6a-9c1b-3a8d5e7f9012
+                    type: PV_DEFINITIF
+                    anneeUniversitaire: 2025-2026
+                    pvId: 1
+                    etudiantNumero: null
+                    version: 2
+                    nomFichier: PV_1_v2.pdf
+                    typeMime: application/pdf
+                    tailleOctets: 186000
+                    sha256: d4735e3a265e16eee03f59718b9b5d03019c07d8b6c51f90da3a666eec13ab35
+                    cleStockage: PV_DEFINITIF/1/2.pdf
+                    dateGeneration: 2026-12-22T14:00:00Z
+                    generePar: scolarite01
+                    archive: true
+                totalElements: 1
+                totalPages: 1
+                number: 0
+                size: 20
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    PvId:
+      name: pvId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, example: 1 }
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Erreur:
+      description: Erreur au format ProblemDetail (RFC 7807)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          example:
+            type: https://gestion.eniad/erreurs/acces-refuse
+            title: Accès refusé
+            status: 403
+            detail: Rôle insuffisant pour cette opération.
+            instance: /api/documents/b7e1c3a0-5d2e-4f6a-9c1b-3a8d5e7f9012/contenu
+            code: ACCES_REFUSE
+  schemas:
+    TypeDocument:
+      type: string
+      enum:
+        - PV_PROVISOIRE
+        - PV_DEFINITIF
+        - RELEVE_NOTES
+        - ATTESTATION_REUSSITE
+        - LISTE_REDOUBLANTS_PDF
+        - LISTE_REDOUBLANTS_XLSX
+        - PIECE_RECLAMATION
+    Document:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        type: { $ref: '#/components/schemas/TypeDocument' }
+        anneeUniversitaire: { type: string }
+        pvId: { type: integer, format: int64, nullable: true }
+        etudiantNumero: { type: string, nullable: true }
+        version: { type: integer }
+        nomFichier: { type: string }
+        typeMime: { type: string }
+        tailleOctets: { type: integer, format: int64 }
+        sha256: { type: string }
+        cleStockage: { type: string }
+        dateGeneration: { type: string, format: date-time }
+        generePar: { type: string }
+        archive: { type: boolean }
+    PageDocument:
+      type: object
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/Document' }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
+    UrlTelechargement:
+      type: object
+      properties:
+        url: { type: string }
+        expireA: { type: string, format: date-time }
+    Verification:
+      type: object
+      properties:
+        valide: { type: boolean }
+        type: { $ref: '#/components/schemas/TypeDocument' }
+        dateGeneration: { type: string, format: date-time }
+    ClotureAnnee:
+      type: object
+      properties:
+        anneeUniversitaire: { type: string }
+        dateCloture: { type: string, format: date-time }
+        clotureePar: { type: string }
+        nombreDocuments: { type: integer }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
