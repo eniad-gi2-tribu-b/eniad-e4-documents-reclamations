@@ -150,13 +150,6 @@ Les diagrammes de l'équipe sont dans `docs/uml/`.
 - Les PR sont fusionnées avec **Squash and merge**, puis la branche est supprimée.
 - Chaque membre travaille avec son propre compte GitHub, rattaché à son nom.
 
-## Calendrier
-
-| Étape | Date |
-|---|---|
-| Gel du code (tag `v1.0`) | dimanche 27 décembre 2026, 23 h 59 |
-| Soutenances | du 28 au 31 décembre 2026 |
-
 ## Équipe
 
 Équipe E4 – Documents & réclamations, tribu B (GINF2).
