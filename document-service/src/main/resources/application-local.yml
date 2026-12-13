@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/document_db
+    username: ${DB_USERNAME:eniad}
+    password: ${DB_PASSWORD:eniad}
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
