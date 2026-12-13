@@ -1,0 +1,77 @@
+@startuml classes-document-service
+title Diagramme de classes - document-service (E4)
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #EAF2FA
+  BorderColor #00457C
+  ArrowColor #444444
+  HeaderBackgroundColor #00457C
+  FontColor #000000
+}
+skinparam stereotypeCBackgroundColor #FFD9B3
+hide empty members
+
+class Document <<entity>> {
+  - id : UUID
+  - type : TypeDocument
+  - anneeUniversitaire : String
+  - pvId : Long [0..1]
+  - etudiantNumero : String [0..1]
+  - version : int
+  - nomFichier : String
+  - typeMime : String
+  - tailleOctets : long
+  - sha256 : String
+  - cleStockage : String
+  - dateGeneration : Instant
+  - generePar : String
+  - archive : boolean
+}
+
+class ClotureAnnee <<entity>> {
+  - anneeUniversitaire : String
+  - dateCloture : Instant
+  - clotureePar : String
+  - nombreDocuments : int
+}
+
+enum TypeDocument {
+  PV_PROVISOIRE
+  PV_DEFINITIF
+  RELEVE_NOTES
+  ATTESTATION_REUSSITE
+  LISTE_REDOUBLANTS_PDF
+  LISTE_REDOUBLANTS_XLSX
+  PIECE_RECLAMATION
+}
+
+class PvGenere <<event>> {
+  documentId : UUID
+  pvId : Long
+  type : String
+  version : int
+}
+
+class AnneeCloturee <<event>> {
+  anneeUniversitaire : String
+  clotureePar : String
+}
+
+Document --> TypeDocument : type
+ClotureAnnee "1" --> "0..*" Document : archive\n(par anneeUniversitaire)
+Document ..> PvGenere : <<publie>>\nà la génération d'un PV
+ClotureAnnee ..> AnneeCloturee : <<publie>>\nà la clôture
+
+note right of Document
+  Seules les métadonnées sont en base (document_db).
+  Le fichier est identifié par cleStockage.
+  Un document archivé est en lecture seule.
+end note
+
+note bottom of ClotureAnnee
+  La clôture est refusée (409) si un PV
+  de l'année n'est pas DEFINITIF.
+end note
+@enduml
