@@ -1,0 +1,50 @@
+name: CI document-service
+
+on:
+  push:
+    branches: [develop, main]
+    paths:
+      - 'document-service/**'
+      - '.github/workflows/ci-document-service.yml'
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'document-service/**'
+      - '.github/workflows/ci-document-service.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: document-service
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: eniad
+          POSTGRES_PASSWORD: eniad
+          POSTGRES_DB: document_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eniad"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Donner le droit d'exécution au wrapper Maven
+        run: chmod +x mvnw
+
+      - name: Compiler et lancer les tests
+        run: ./mvnw -B verify -Dspring.profiles.active=local
