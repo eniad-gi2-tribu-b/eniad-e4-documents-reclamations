@@ -29,6 +29,8 @@ Chaque service a sa propre base PostgreSQL : aucun service ne lit la base d'un a
 
 ```
 eniad-e4-documents-reclamations/
+├── .github/
+│   └── contrats/            contrats OpenAPI et exemples d'événements
 ├── document-service/        microservice des documents (port 8085)
 ├── reclamation-service/     microservice des réclamations (port 8084)
 ├── docs/
@@ -120,6 +122,16 @@ Règles :
 
 - une migration déjà fusionnée n'est **jamais modifiée** : on ajoute une nouvelle migration ;
 - le nom suit le format `V<année>_<mois>_<jour>_<heure><minute>__<description>.sql` (deux tirets bas avant la description).
+
+## Contrats d'API et d'événements
+
+Les contrats de l'équipe sont dans `.github/contrats/` :
+
+- `document-service.yaml` : contrat OpenAPI de `document-service` ;
+- `reclamation-service.yaml` : contrat OpenAPI de `reclamation-service` ;
+- `evenements/` : un exemple JSON par événement publié (`PvGenere`, `AnneeCloturee`, `ReclamationDeposee`, `ReclamationAcceptee`, `ReclamationRejetee`).
+
+Après validation, un contrat ne change que par pull request, approuvée par l'équipe qui le consomme.
 
 ## Diagrammes UML
 
