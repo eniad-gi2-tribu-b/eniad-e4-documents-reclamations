@@ -1,0 +1,16 @@
+{
+    "eventId": "91585096-77a5-452b-a1e5-b79cde636d15",
+    "type": "ReclamationAcceptee",
+    "version": 1,
+    "occurredAt": "2026-12-22T15:30:00Z",
+    "source": "reclamation-service",
+    "payload": {
+        "reclamationId": 15,
+        "numero": "REC-2026-0015",
+        "pvId": 1,
+        "elementCode": "AIIR2505",
+        "nouvelleNote": 12.0,
+        "enseignantMatricule": "ens042",
+        "reponse": "Erreur de report, la note corrigée est 12."
+    }
+}

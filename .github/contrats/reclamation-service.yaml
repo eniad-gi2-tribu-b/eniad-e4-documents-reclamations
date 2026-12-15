@@ -1,0 +1,399 @@
+openapi: 3.0.3
+info:
+  title: reclamation-service
+  version: 1.0.0
+  description: |
+    Gestion ENIAD, équipe E4. Réclamations sur les notes (F14).
+    Cycle : DEPOSEE -> EN_COURS -> ACCEPTEE ou REJETEE.
+    Port : 8084. Une réclamation acceptée publie ReclamationAcceptee, consommé par notes-service (F15).
+    La pièce jointe est d'abord déposée dans document-service (POST /api/documents/pieces-jointes),
+    puis son identifiant est transmis ici.
+servers:
+  - url: http://localhost:8080
+    description: API Gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Réclamations
+paths:
+  /api/reclamations:
+    post:
+      tags: [Réclamations]
+      summary: Déposer une réclamation
+      description: |
+        Rôle : ETUDIANT. Le numero_etudiant est lu dans le jeton, jamais dans le corps.
+        Refusé (422) hors de la fenêtre de dépôt, si le PV n'est pas publié, si la note n'appartient
+        pas à l'étudiant ou si une réclamation active existe déjà pour (étudiant, PV, élément).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReclamationCreation' }
+            example:
+              pvId: 1
+              elementCode: AIIR2505
+              motif: Je demande la vérification de ma note de recherche opérationnelle.
+              pieceJointeDocumentId: 0c5d7e2a-1b3f-4a6c-8d9e-4f5a6b7c8d90
+      responses:
+        '201':
+          description: Réclamation déposée
+          headers:
+            Location:
+              schema: { type: string }
+              example: /api/reclamations/15
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reclamation' }
+              example:
+                id: 15
+                numero: REC-2026-0015
+                etudiantNumero: '123456'
+                pvId: 1
+                elementCode: AIIR2505
+                noteContestee: 9.5
+                motif: Je demande la vérification de ma note de recherche opérationnelle.
+                pieceJointeDocumentId: 0c5d7e2a-1b3f-4a6c-8d9e-4f5a6b7c8d90
+                statut: DEPOSEE
+                enseignantMatricule: ens042
+                reponse: null
+                nouvelleNote: null
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-28T09:05:00Z
+                dateDecision: null
+        '400': { $ref: '#/components/responses/Erreur' }
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '422':
+          description: Dépôt impossible (délai dépassé, doublon, PV non publié, note d'un autre étudiant)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+              example:
+                type: https://gestion.eniad/erreurs/delai-depasse
+                title: Délai de réclamation dépassé
+                status: 422
+                detail: La fenêtre de dépôt pour le PV 1 est fermée depuis le 2026-12-23.
+                instance: /api/reclamations
+                code: DELAI_DEPASSE
+    get:
+      tags: [Réclamations]
+      summary: Lister les réclamations (F8)
+      description: |
+        Rôle : COORDONNATEUR, SCOLARITE, DIRECTION. Un ENSEIGNANT ne voit que celles qui lui sont
+        adressées.
+      parameters:
+        - { name: pvId, in: query, schema: { type: integer, format: int64 } }
+        - { name: statut, in: query, schema: { $ref: '#/components/schemas/Statut' } }
+        - { name: elementCode, in: query, schema: { type: string, example: AIIR2505 } }
+        - { name: enRetard, in: query, description: Seulement les réclamations sans réponse après la date limite, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Page de réclamations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageReclamation' }
+              example:
+                content:
+                  - id: 15
+                    numero: REC-2026-0015
+                    etudiantNumero: '123456'
+                    pvId: 1
+                    elementCode: AIIR2505
+                    noteContestee: 9.5
+                    motif: Je demande la vérification de ma note de recherche opérationnelle.
+                    pieceJointeDocumentId: null
+                    statut: DEPOSEE
+                    enseignantMatricule: ens042
+                    reponse: null
+                    nouvelleNote: null
+                    dateDepot: 2026-12-21T09:05:00Z
+                    dateLimiteReponse: 2026-12-28T09:05:00Z
+                    dateDecision: null
+                totalElements: 1
+                totalPages: 1
+                number: 0
+                size: 20
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+  /api/reclamations/moi:
+    get:
+      tags: [Réclamations]
+      summary: Mes réclamations
+      description: "Rôle : ETUDIANT. Filtrage par numero_etudiant du jeton."
+      parameters:
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 20 } }
+      responses:
+        '200':
+          description: Page de mes réclamations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PageReclamation' }
+              example:
+                content:
+                  - id: 15
+                    numero: REC-2026-0015
+                    etudiantNumero: '123456'
+                    pvId: 1
+                    elementCode: AIIR2505
+                    noteContestee: 9.5
+                    motif: Je demande la vérification de ma note de recherche opérationnelle.
+                    pieceJointeDocumentId: null
+                    statut: EN_COURS
+                    enseignantMatricule: ens042
+                    reponse: null
+                    nouvelleNote: null
+                    dateDepot: 2026-12-21T09:05:00Z
+                    dateLimiteReponse: 2026-12-28T09:05:00Z
+                    dateDecision: null
+                totalElements: 1
+                totalPages: 1
+                number: 0
+                size: 20
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+  /api/reclamations/{id}:
+    get:
+      tags: [Réclamations]
+      summary: Détail d'une réclamation avec son historique
+      description: |
+        Rôle : l'étudiant auteur, l'enseignant destinataire, COORDONNATEUR, SCOLARITE, DIRECTION.
+        Les autres obtiennent 404, pas 403.
+      parameters:
+        - $ref: '#/components/parameters/ReclamationId'
+      responses:
+        '200':
+          description: Réclamation et changements de statut
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReclamationDetail' }
+              example:
+                id: 15
+                numero: REC-2026-0015
+                etudiantNumero: '123456'
+                pvId: 1
+                elementCode: AIIR2505
+                noteContestee: 9.5
+                motif: Je demande la vérification de ma note de recherche opérationnelle.
+                pieceJointeDocumentId: null
+                statut: ACCEPTEE
+                enseignantMatricule: ens042
+                reponse: Erreur de report, la note corrigée est 12.
+                nouvelleNote: 12.0
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-28T09:05:00Z
+                dateDecision: 2026-12-22T15:30:00Z
+                historique:
+                  - { ancienStatut: null, nouveauStatut: DEPOSEE, auteur: '123456', date: 2026-12-21T09:05:00Z }
+                  - { ancienStatut: DEPOSEE, nouveauStatut: EN_COURS, auteur: ens042, date: 2026-12-22T10:00:00Z }
+                  - { ancienStatut: EN_COURS, nouveauStatut: ACCEPTEE, auteur: ens042, date: 2026-12-22T15:30:00Z }
+        '401': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+  /api/reclamations/{id}/prise-en-charge:
+    patch:
+      tags: [Réclamations]
+      summary: Prendre en charge (DEPOSEE vers EN_COURS)
+      description: "Rôle : ENSEIGNANT destinataire uniquement."
+      parameters:
+        - $ref: '#/components/parameters/ReclamationId'
+      responses:
+        '200':
+          description: Réclamation en cours
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reclamation' }
+              example:
+                id: 15
+                numero: REC-2026-0015
+                etudiantNumero: '123456'
+                pvId: 1
+                elementCode: AIIR2505
+                noteContestee: 9.5
+                motif: Je demande la vérification de ma note de recherche opérationnelle.
+                pieceJointeDocumentId: null
+                statut: EN_COURS
+                enseignantMatricule: ens042
+                reponse: null
+                nouvelleNote: null
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-28T09:05:00Z
+                dateDecision: null
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+        '409': { $ref: '#/components/responses/Erreur' }
+  /api/reclamations/{id}/decision:
+    post:
+      tags: [Réclamations]
+      summary: Accepter ou rejeter (EN_COURS vers ACCEPTEE ou REJETEE)
+      description: |
+        Rôle : ENSEIGNANT destinataire. La réponse est obligatoire. nouvelleNote est obligatoire,
+        dans [0 ; 20], si et seulement si la décision est ACCEPTEE. Publie ReclamationAcceptee
+        ou ReclamationRejetee.
+      parameters:
+        - $ref: '#/components/parameters/ReclamationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Decision' }
+            example:
+              decision: ACCEPTEE
+              reponse: Erreur de report, la note corrigée est 12.
+              nouvelleNote: 12.0
+      responses:
+        '200':
+          description: Décision enregistrée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reclamation' }
+              example:
+                id: 15
+                numero: REC-2026-0015
+                etudiantNumero: '123456'
+                pvId: 1
+                elementCode: AIIR2505
+                noteContestee: 9.5
+                motif: Je demande la vérification de ma note de recherche opérationnelle.
+                pieceJointeDocumentId: null
+                statut: ACCEPTEE
+                enseignantMatricule: ens042
+                reponse: Erreur de report, la note corrigée est 12.
+                nouvelleNote: 12.0
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-28T09:05:00Z
+                dateDecision: 2026-12-22T15:30:00Z
+        '400': { $ref: '#/components/responses/Erreur' }
+        '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+        '409': { $ref: '#/components/responses/Erreur' }
+  /api/reclamations/fenetres/{pvId}:
+    get:
+      tags: [Réclamations]
+      summary: Fenêtre de dépôt d'un PV
+      description: "Rôle : tout utilisateur authentifié. Indique si le dépôt est ouvert et jusqu'à quand."
+      parameters:
+        - { name: pvId, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
+      responses:
+        '200':
+          description: Fenêtre de dépôt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FenetreReclamation' }
+              example:
+                pvId: 1
+                anneeUniversitaire: 2025-2026
+                semestreCode: S2
+                dateOuverture: 2026-12-20T10:30:00Z
+                dateLimite: 2026-12-22T10:30:00Z
+                depotOuvert: true
+        '401': { $ref: '#/components/responses/Erreur' }
+        '404': { $ref: '#/components/responses/Erreur' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ReclamationId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, format: int64, example: 15 }
+  responses:
+    Erreur:
+      description: Erreur au format ProblemDetail (RFC 7807)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+          example:
+            type: https://gestion.eniad/erreurs/reclamation-introuvable
+            title: Réclamation introuvable
+            status: 404
+            detail: Aucune réclamation avec l'identifiant 15.
+            instance: /api/reclamations/15
+            code: RECLAMATION_INTROUVABLE
+  schemas:
+    Statut:
+      type: string
+      enum: [DEPOSEE, EN_COURS, ACCEPTEE, REJETEE]
+    ReclamationCreation:
+      type: object
+      required: [pvId, elementCode, motif]
+      properties:
+        pvId: { type: integer, format: int64 }
+        elementCode: { type: string, example: AIIR2505 }
+        motif: { type: string, minLength: 20, maxLength: 2000 }
+        pieceJointeDocumentId: { type: string, format: uuid, nullable: true }
+    Reclamation:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        numero: { type: string, example: REC-2026-0015 }
+        etudiantNumero: { type: string }
+        pvId: { type: integer, format: int64 }
+        elementCode: { type: string }
+        noteContestee: { type: number, format: double, minimum: 0, maximum: 20 }
+        motif: { type: string }
+        pieceJointeDocumentId: { type: string, format: uuid, nullable: true }
+        statut: { $ref: '#/components/schemas/Statut' }
+        enseignantMatricule: { type: string }
+        reponse: { type: string, nullable: true }
+        nouvelleNote: { type: number, format: double, nullable: true, minimum: 0, maximum: 20 }
+        dateDepot: { type: string, format: date-time }
+        dateLimiteReponse: { type: string, format: date-time }
+        dateDecision: { type: string, format: date-time, nullable: true }
+    ReclamationDetail:
+      allOf:
+        - $ref: '#/components/schemas/Reclamation'
+        - type: object
+          properties:
+            historique:
+              type: array
+              items: { $ref: '#/components/schemas/ChangementStatut' }
+    ChangementStatut:
+      type: object
+      properties:
+        ancienStatut: { allOf: [ { $ref: '#/components/schemas/Statut' } ], nullable: true }
+        nouveauStatut: { $ref: '#/components/schemas/Statut' }
+        auteur: { type: string }
+        date: { type: string, format: date-time }
+    PageReclamation:
+      type: object
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/Reclamation' }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+        number: { type: integer }
+        size: { type: integer }
+    Decision:
+      type: object
+      required: [decision, reponse]
+      properties:
+        decision: { type: string, enum: [ACCEPTEE, REJETEE] }
+        reponse: { type: string, minLength: 1, maxLength: 2000 }
+        nouvelleNote: { type: number, format: double, minimum: 0, maximum: 20, nullable: true }
+    FenetreReclamation:
+      type: object
+      properties:
+        pvId: { type: integer, format: int64 }
+        anneeUniversitaire: { type: string }
+        semestreCode: { type: string }
+        dateOuverture: { type: string, format: date-time }
+        dateLimite: { type: string, format: date-time }
+        depotOuvert: { type: boolean }
+    ProblemDetail:
+      type: object
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
