@@ -1,0 +1,110 @@
+@startuml classes-reclamation-service
+title Diagramme de classes - reclamation-service (E4)
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam classAttributeIconSize 0
+skinparam class {
+  BackgroundColor #EAF2FA
+  BorderColor #00457C
+  ArrowColor #444444
+  HeaderBackgroundColor #00457C
+  FontColor #000000
+}
+skinparam stereotypeCBackgroundColor #FFD9B3
+hide empty members
+
+class Reclamation <<entity>> {
+  - id : Long
+  - etudiantNumero : String
+  - pvId : Long
+  - elementCode : String
+  - noteContestee : double
+  - motif : String
+  - pieceJointeDocumentId : UUID [0..1]
+  - statut : Statut
+  - enseignantMatricule : String
+  - dateDepot : Instant
+  - dateLimiteReponse : Instant
+  - reponse : String [0..1]
+  - nouvelleNote : double [0..1]
+  - dateDecision : Instant [0..1]
+}
+
+class HistoriqueStatut <<entity>> {
+  - id : Long
+  - reclamationId : Long
+  - ancienStatut : Statut [0..1]
+  - nouveauStatut : Statut
+  - auteur : String
+  - date : Instant
+}
+
+class FenetreReclamation <<entity>> {
+  - pvId : Long
+  - anneeUniversitaire : String
+  - semestreCode : String
+  - dateOuverture : Instant
+  - dateLimite : Instant
+  - statutPv : String
+}
+
+enum Statut {
+  DEPOSEE
+  EN_COURS
+  ACCEPTEE
+  REJETEE
+}
+
+class ReclamationDeposee <<event>> {
+  reclamationId : Long
+  numero : String
+  pvId : Long
+  elementCode : String
+  enseignantMatricule : String
+}
+
+class ReclamationAcceptee <<event>> {
+  reclamationId : Long
+  numero : String
+  pvId : Long
+  elementCode : String
+  nouvelleNote : double
+  enseignantMatricule : String
+  reponse : String
+}
+
+class ReclamationRejetee <<event>> {
+  reclamationId : Long
+  numero : String
+  pvId : Long
+  elementCode : String
+  reponse : String
+}
+
+class ResultatsPublies <<événement reçu>> {
+  publié par notes-service
+}
+
+Reclamation --> Statut : statut
+Reclamation "1" *-- "1..*" HistoriqueStatut : historique
+HistoriqueStatut --> Statut : ancien / nouveau
+Reclamation "0..*" --> "1" FenetreReclamation : déposée dans\n(par pvId)
+ResultatsPublies ..> FenetreReclamation : <<crée>>
+
+Reclamation ..> ReclamationDeposee : <<publie>>\nau dépôt
+Reclamation ..> ReclamationAcceptee : <<publie>>\nsi acceptée
+Reclamation ..> ReclamationRejetee : <<publie>>\nsi rejetée
+
+note right of Reclamation
+  Unicité : une seule réclamation par
+  (étudiant, PV, élément).
+  pieceJointeDocumentId référence un Document
+  de document-service (aucune clé étrangère
+  entre services).
+end note
+
+note bottom of Statut
+  DEPOSEE -> EN_COURS -> ACCEPTEE ou REJETEE.
+  Une décision est définitive.
+end note
+@enduml

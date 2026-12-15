@@ -1,0 +1,90 @@
+@startuml cas-utilisation-e4
+title Cas d'utilisation - Equipe E4 (document-service et reclamation-service)
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #00457C
+  FontColor #00457C
+}
+skinparam usecase {
+  BackgroundColor #EAF2FA
+  BorderColor #00457C
+  ArrowColor #444444
+}
+
+actor "Étudiant" as Etu
+actor "Enseignant" as Ens
+actor "Coordonnateur\nde filière" as Coo
+actor "Scolarité" as Sco
+actor "Directeur\ndes études" as Dir
+actor "Personnel" as Per
+
+Ens -up-|> Per
+Coo -up-|> Per
+Sco -up-|> Per
+Dir -up-|> Per
+
+rectangle "reclamation-service (port 8084)" {
+  usecase "Déposer une réclamation\n(F14)" as UC1
+  usecase "Vérifier la fenêtre de dépôt" as UC2
+  usecase "Consulter mes réclamations" as UC4
+  usecase "Consulter le détail\net l'historique" as UC5
+  usecase "Lister les réclamations" as UC6
+  usecase "Prendre en charge\nune réclamation" as UC7
+  usecase "Accepter ou rejeter\nune réclamation" as UC8
+}
+
+rectangle "document-service (port 8085)" {
+  usecase "Générer le PV de délibération\n(F12)" as UD1
+  usecase "Rechercher des documents\n(F8)" as UD2
+  usecase "Télécharger un document" as UD3
+  usecase "Exporter la liste\ndes redoublants (F16)" as UD4
+  usecase "Clôturer une année\nuniversitaire (F13)" as UD5
+  usecase "Vérifier que tous les PV\nsont définitifs" as UD6
+  usecase "Consulter les archives" as UD7
+  usecase "Déposer une pièce jointe" as UD8
+  usecase "Générer mon relevé de notes\n(P7, bonus)" as UD9
+  usecase "Vérifier l'authenticité\nd'un document (P7, bonus)" as UD10
+}
+
+Etu --> UC1
+Etu --> UC4
+Etu --> UC5
+Etu --> UD8
+Etu --> UD9
+Etu --> UD3
+
+Ens --> UC5
+Ens --> UC6
+Ens --> UC7
+Ens --> UC8
+Coo --> UC6
+Sco --> UC6
+Sco --> UC5
+
+Per --> UD2
+Per --> UD3
+Per --> UD7
+Sco --> UD1
+Sco --> UD4
+Dir --> UD5
+
+UC1 .> UC2 : <<include>>
+UC8 .> UC7 : <<include>>
+UD5 .> UD6 : <<include>>
+UD8 .> UC1 : <<extend>>
+
+actor "Tout utilisateur\nnon authentifié" as Pub
+Pub --> UD10
+
+note bottom of UC8
+  Accepter : nouvelle note dans [0 ; 20],
+  différente de l'ancienne.
+  Rejeter : réponse d'au moins 20 caractères.
+  La décision est définitive.
+end note
+@enduml
