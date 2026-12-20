@@ -3,11 +3,9 @@ info:
   title: reclamation-service
   version: 1.0.0
   description: |
-    Gestion ENIAD, équipe E4. Réclamations sur les notes (F14).
-    Cycle : DEPOSEE -> EN_COURS -> ACCEPTEE ou REJETEE.
-    Port : 8084. Une réclamation acceptée publie ReclamationAcceptee, consommé par notes-service (F15).
-    La pièce jointe est d'abord déposée dans document-service (POST /api/documents/pieces-jointes),
-    puis son identifiant est transmis ici.
+    Gestion ENIAD, équipe E4. Réclamations sur les notes (F14). Port : 8084.
+    Cycle de vie : DEPOSEE -> EN_COURS -> ACCEPTEE (nouvelle note) ou REJETEE (réponse motivée).
+    Le service ne modifie jamais une note : il publie ReclamationAcceptee et notes-service applique la correction (F15).
 servers:
   - url: http://localhost:8080
     description: API Gateway
@@ -21,9 +19,11 @@ paths:
       tags: [Réclamations]
       summary: Déposer une réclamation
       description: |
-        Rôle : ETUDIANT. Le numero_etudiant est lu dans le jeton, jamais dans le corps.
-        Refusé (422) hors de la fenêtre de dépôt, si le PV n'est pas publié, si la note n'appartient
-        pas à l'étudiant ou si une réclamation active existe déjà pour (étudiant, PV, élément).
+        Rôle : ETUDIANT. Le numero_etudiant du jeton doit correspondre ; la note contestée est lue
+        dans notes-service, jamais saisie par l'étudiant. Dépôt possible seulement si le PV est publié
+        en provisoire et avant dateLimite, sinon 409 RECLAMATION_HORS_DELAI. Une seule réclamation
+        par élément et par PV, une seconde renvoie 409. Motif obligatoire, 20 à 2 000 caractères.
+        L'enseignant destinataire est le responsable du module de l'élément.
       requestBody:
         required: true
         content:
@@ -46,7 +46,6 @@ paths:
               schema: { $ref: '#/components/schemas/Reclamation' }
               example:
                 id: 15
-                numero: REC-2026-0015
                 etudiantNumero: '123456'
                 pvId: 1
                 elementCode: AIIR2505
@@ -55,37 +54,37 @@ paths:
                 pieceJointeDocumentId: 0c5d7e2a-1b3f-4a6c-8d9e-4f5a6b7c8d90
                 statut: DEPOSEE
                 enseignantMatricule: ens042
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-26T09:05:00Z
                 reponse: null
                 nouvelleNote: null
-                dateDepot: 2026-12-21T09:05:00Z
-                dateLimiteReponse: 2026-12-28T09:05:00Z
                 dateDecision: null
         '400': { $ref: '#/components/responses/Erreur' }
         '401': { $ref: '#/components/responses/Erreur' }
         '403': { $ref: '#/components/responses/Erreur' }
-        '422':
-          description: Dépôt impossible (délai dépassé, doublon, PV non publié, note d'un autre étudiant)
+        '409':
+          description: Hors délai (RECLAMATION_HORS_DELAI) ou réclamation déjà déposée pour cet élément
           content:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ProblemDetail' }
               example:
-                type: https://gestion.eniad/erreurs/delai-depasse
-                title: Délai de réclamation dépassé
-                status: 422
-                detail: La fenêtre de dépôt pour le PV 1 est fermée depuis le 2026-12-23.
+                type: https://gestion.eniad/erreurs/reclamation-hors-delai
+                title: Réclamation hors délai
+                status: 409
+                detail: Le délai de réclamation pour ce PV a expiré le 2026-12-22T10:30:00Z.
                 instance: /api/reclamations
-                code: DELAI_DEPASSE
+                code: RECLAMATION_HORS_DELAI
     get:
       tags: [Réclamations]
-      summary: Lister les réclamations (F8)
+      summary: Lister les réclamations
       description: |
-        Rôle : COORDONNATEUR, SCOLARITE, DIRECTION. Un ENSEIGNANT ne voit que celles qui lui sont
-        adressées.
+        Rôles : ENSEIGNANT (ses éléments), COORDONNATEUR (sa filière), SCOLARITE (toutes).
+        Les réclamations en retard apparaissent chez le coordonnateur de la filière.
       parameters:
         - { name: pvId, in: query, schema: { type: integer, format: int64 } }
         - { name: statut, in: query, schema: { $ref: '#/components/schemas/Statut' } }
         - { name: elementCode, in: query, schema: { type: string, example: AIIR2505 } }
-        - { name: enRetard, in: query, description: Seulement les réclamations sans réponse après la date limite, schema: { type: boolean } }
+        - { name: enRetard, in: query, schema: { type: boolean } }
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20 } }
       responses:
@@ -97,7 +96,6 @@ paths:
               example:
                 content:
                   - id: 15
-                    numero: REC-2026-0015
                     etudiantNumero: '123456'
                     pvId: 1
                     elementCode: AIIR2505
@@ -106,10 +104,10 @@ paths:
                     pieceJointeDocumentId: null
                     statut: DEPOSEE
                     enseignantMatricule: ens042
+                    dateDepot: 2026-12-21T09:05:00Z
+                    dateLimiteReponse: 2026-12-26T09:05:00Z
                     reponse: null
                     nouvelleNote: null
-                    dateDepot: 2026-12-21T09:05:00Z
-                    dateLimiteReponse: 2026-12-28T09:05:00Z
                     dateDecision: null
                 totalElements: 1
                 totalPages: 1
@@ -120,8 +118,8 @@ paths:
   /api/reclamations/moi:
     get:
       tags: [Réclamations]
-      summary: Mes réclamations
-      description: "Rôle : ETUDIANT. Filtrage par numero_etudiant du jeton."
+      summary: Mes réclamations et leur statut
+      description: "Rôle : ETUDIANT."
       parameters:
         - { name: page, in: query, schema: { type: integer, default: 0 } }
         - { name: size, in: query, schema: { type: integer, default: 20 } }
@@ -134,7 +132,6 @@ paths:
               example:
                 content:
                   - id: 15
-                    numero: REC-2026-0015
                     etudiantNumero: '123456'
                     pvId: 1
                     elementCode: AIIR2505
@@ -143,10 +140,10 @@ paths:
                     pieceJointeDocumentId: null
                     statut: EN_COURS
                     enseignantMatricule: ens042
+                    dateDepot: 2026-12-21T09:05:00Z
+                    dateLimiteReponse: 2026-12-26T09:05:00Z
                     reponse: null
                     nouvelleNote: null
-                    dateDepot: 2026-12-21T09:05:00Z
-                    dateLimiteReponse: 2026-12-28T09:05:00Z
                     dateDecision: null
                 totalElements: 1
                 totalPages: 1
@@ -157,21 +154,18 @@ paths:
   /api/reclamations/{id}:
     get:
       tags: [Réclamations]
-      summary: Détail d'une réclamation avec son historique
-      description: |
-        Rôle : l'étudiant auteur, l'enseignant destinataire, COORDONNATEUR, SCOLARITE, DIRECTION.
-        Les autres obtiennent 404, pas 403.
+      summary: Détail et historique
+      description: "Rôles : l'étudiant concerné, l'enseignant destinataire, le personnel."
       parameters:
         - $ref: '#/components/parameters/ReclamationId'
       responses:
         '200':
-          description: Réclamation et changements de statut
+          description: Réclamation et historique des statuts
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ReclamationDetail' }
               example:
                 id: 15
-                numero: REC-2026-0015
                 etudiantNumero: '123456'
                 pvId: 1
                 elementCode: AIIR2505
@@ -180,22 +174,23 @@ paths:
                 pieceJointeDocumentId: null
                 statut: ACCEPTEE
                 enseignantMatricule: ens042
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-26T09:05:00Z
                 reponse: Erreur de report, la note corrigée est 12.
                 nouvelleNote: 12.0
-                dateDepot: 2026-12-21T09:05:00Z
-                dateLimiteReponse: 2026-12-28T09:05:00Z
                 dateDecision: 2026-12-22T15:30:00Z
                 historique:
-                  - { ancienStatut: null, nouveauStatut: DEPOSEE, auteur: '123456', date: 2026-12-21T09:05:00Z }
-                  - { ancienStatut: DEPOSEE, nouveauStatut: EN_COURS, auteur: ens042, date: 2026-12-22T10:00:00Z }
-                  - { ancienStatut: EN_COURS, nouveauStatut: ACCEPTEE, auteur: ens042, date: 2026-12-22T15:30:00Z }
+                  - { reclamationId: 15, ancienStatut: null, nouveauStatut: DEPOSEE, auteur: '123456', date: 2026-12-21T09:05:00Z }
+                  - { reclamationId: 15, ancienStatut: DEPOSEE, nouveauStatut: EN_COURS, auteur: ens042, date: 2026-12-22T10:00:00Z }
+                  - { reclamationId: 15, ancienStatut: EN_COURS, nouveauStatut: ACCEPTEE, auteur: ens042, date: 2026-12-22T15:30:00Z }
         '401': { $ref: '#/components/responses/Erreur' }
+        '403': { $ref: '#/components/responses/Erreur' }
         '404': { $ref: '#/components/responses/Erreur' }
   /api/reclamations/{id}/prise-en-charge:
     patch:
       tags: [Réclamations]
-      summary: Prendre en charge (DEPOSEE vers EN_COURS)
-      description: "Rôle : ENSEIGNANT destinataire uniquement."
+      summary: Passer en EN_COURS
+      description: "Rôle : ENSEIGNANT destinataire. L'enseignant passe la réclamation en EN_COURS en l'ouvrant."
       parameters:
         - $ref: '#/components/parameters/ReclamationId'
       responses:
@@ -206,7 +201,6 @@ paths:
               schema: { $ref: '#/components/schemas/Reclamation' }
               example:
                 id: 15
-                numero: REC-2026-0015
                 etudiantNumero: '123456'
                 pvId: 1
                 elementCode: AIIR2505
@@ -215,10 +209,10 @@ paths:
                 pieceJointeDocumentId: null
                 statut: EN_COURS
                 enseignantMatricule: ens042
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-26T09:05:00Z
                 reponse: null
                 nouvelleNote: null
-                dateDepot: 2026-12-21T09:05:00Z
-                dateLimiteReponse: 2026-12-28T09:05:00Z
                 dateDecision: null
         '401': { $ref: '#/components/responses/Erreur' }
         '403': { $ref: '#/components/responses/Erreur' }
@@ -227,11 +221,12 @@ paths:
   /api/reclamations/{id}/decision:
     post:
       tags: [Réclamations]
-      summary: Accepter ou rejeter (EN_COURS vers ACCEPTEE ou REJETEE)
+      summary: Accepter ou rejeter
       description: |
-        Rôle : ENSEIGNANT destinataire. La réponse est obligatoire. nouvelleNote est obligatoire,
-        dans [0 ; 20], si et seulement si la décision est ACCEPTEE. Publie ReclamationAcceptee
-        ou ReclamationRejetee.
+        Rôle : ENSEIGNANT destinataire. Accepter exige une nouvelle note dans [0 ; 20], différente
+        de l'ancienne, et une réponse. Rejeter exige une réponse d'au moins 20 caractères. Sinon 400.
+        Une décision est définitive : la changer renvoie 409. Publie ReclamationAcceptee ou
+        ReclamationRejetee.
       parameters:
         - $ref: '#/components/parameters/ReclamationId'
       requestBody:
@@ -241,8 +236,8 @@ paths:
             schema: { $ref: '#/components/schemas/Decision' }
             example:
               decision: ACCEPTEE
-              reponse: Erreur de report, la note corrigée est 12.
               nouvelleNote: 12.0
+              reponse: Erreur de report, la note corrigée est 12.
       responses:
         '200':
           description: Décision enregistrée
@@ -251,7 +246,6 @@ paths:
               schema: { $ref: '#/components/schemas/Reclamation' }
               example:
                 id: 15
-                numero: REC-2026-0015
                 etudiantNumero: '123456'
                 pvId: 1
                 elementCode: AIIR2505
@@ -260,10 +254,10 @@ paths:
                 pieceJointeDocumentId: null
                 statut: ACCEPTEE
                 enseignantMatricule: ens042
+                dateDepot: 2026-12-21T09:05:00Z
+                dateLimiteReponse: 2026-12-26T09:05:00Z
                 reponse: Erreur de report, la note corrigée est 12.
                 nouvelleNote: 12.0
-                dateDepot: 2026-12-21T09:05:00Z
-                dateLimiteReponse: 2026-12-28T09:05:00Z
                 dateDecision: 2026-12-22T15:30:00Z
         '400': { $ref: '#/components/responses/Erreur' }
         '401': { $ref: '#/components/responses/Erreur' }
@@ -273,13 +267,13 @@ paths:
   /api/reclamations/fenetres/{pvId}:
     get:
       tags: [Réclamations]
-      summary: Fenêtre de dépôt d'un PV
-      description: "Rôle : tout utilisateur authentifié. Indique si le dépôt est ouvert et jusqu'à quand."
+      summary: Le dépôt est-il ouvert, jusqu'à quand
+      description: "Rôle : tous les utilisateurs authentifiés. Fenêtre créée par l'événement resultats-publies."
       parameters:
         - { name: pvId, in: path, required: true, schema: { type: integer, format: int64, example: 1 } }
       responses:
         '200':
-          description: Fenêtre de dépôt
+          description: Fenêtre de réclamation du PV
           content:
             application/json:
               schema: { $ref: '#/components/schemas/FenetreReclamation' }
@@ -289,7 +283,7 @@ paths:
                 semestreCode: S2
                 dateOuverture: 2026-12-20T10:30:00Z
                 dateLimite: 2026-12-22T10:30:00Z
-                depotOuvert: true
+                statutPv: PROVISOIRE
         '401': { $ref: '#/components/responses/Erreur' }
         '404': { $ref: '#/components/responses/Erreur' }
 components:
@@ -333,7 +327,6 @@ components:
       type: object
       properties:
         id: { type: integer, format: int64 }
-        numero: { type: string, example: REC-2026-0015 }
         etudiantNumero: { type: string }
         pvId: { type: integer, format: int64 }
         elementCode: { type: string }
@@ -342,11 +335,19 @@ components:
         pieceJointeDocumentId: { type: string, format: uuid, nullable: true }
         statut: { $ref: '#/components/schemas/Statut' }
         enseignantMatricule: { type: string }
-        reponse: { type: string, nullable: true }
-        nouvelleNote: { type: number, format: double, nullable: true, minimum: 0, maximum: 20 }
         dateDepot: { type: string, format: date-time }
         dateLimiteReponse: { type: string, format: date-time }
+        reponse: { type: string, nullable: true }
+        nouvelleNote: { type: number, format: double, nullable: true, minimum: 0, maximum: 20 }
         dateDecision: { type: string, format: date-time, nullable: true }
+    HistoriqueStatut:
+      type: object
+      properties:
+        reclamationId: { type: integer, format: int64 }
+        ancienStatut: { allOf: [ { $ref: '#/components/schemas/Statut' } ], nullable: true }
+        nouveauStatut: { $ref: '#/components/schemas/Statut' }
+        auteur: { type: string }
+        date: { type: string, format: date-time }
     ReclamationDetail:
       allOf:
         - $ref: '#/components/schemas/Reclamation'
@@ -354,14 +355,7 @@ components:
           properties:
             historique:
               type: array
-              items: { $ref: '#/components/schemas/ChangementStatut' }
-    ChangementStatut:
-      type: object
-      properties:
-        ancienStatut: { allOf: [ { $ref: '#/components/schemas/Statut' } ], nullable: true }
-        nouveauStatut: { $ref: '#/components/schemas/Statut' }
-        auteur: { type: string }
-        date: { type: string, format: date-time }
+              items: { $ref: '#/components/schemas/HistoriqueStatut' }
     PageReclamation:
       type: object
       properties:
@@ -377,8 +371,8 @@ components:
       required: [decision, reponse]
       properties:
         decision: { type: string, enum: [ACCEPTEE, REJETEE] }
-        reponse: { type: string, minLength: 1, maxLength: 2000 }
         nouvelleNote: { type: number, format: double, minimum: 0, maximum: 20, nullable: true }
+        reponse: { type: string }
     FenetreReclamation:
       type: object
       properties:
@@ -387,7 +381,7 @@ components:
         semestreCode: { type: string }
         dateOuverture: { type: string, format: date-time }
         dateLimite: { type: string, format: date-time }
-        depotOuvert: { type: boolean }
+        statutPv: { type: string, example: PROVISOIRE }
     ProblemDetail:
       type: object
       properties:
