@@ -7,7 +7,7 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
-    eniad:
+eniad:
   securite:
     mode: provisoire
   utilisateur-provisoire:
@@ -15,7 +15,6 @@ spring:
     matricule: ""
     filiere: ""
     roles: ETUDIANT
-    eniad:
   clients:
     mode: simule
 
