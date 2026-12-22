@@ -16,7 +16,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Component
-@ConditionalOnProperty(name = "eniad.securite.mode", havingValue = "provisoire", matchIfMissing = true)
+@ConditionalOnProperty(name = "eniad.securite.mode", havingValue = "provisoire", matchIfMissing = false)
 public class UtilisateurCourantProvisoire implements UtilisateurCourant {
 
     static final String ENTETE_NUMERO = "X-Test-Numero-Etudiant";
