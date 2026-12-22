@@ -15,3 +15,7 @@ spring:
     matricule: ""
     filiere: ""
     roles: ETUDIANT
+    eniad:
+  clients:
+    mode: simule
+
