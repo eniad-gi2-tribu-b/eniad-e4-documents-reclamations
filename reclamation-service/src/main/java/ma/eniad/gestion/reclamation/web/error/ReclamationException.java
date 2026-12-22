@@ -4,10 +4,6 @@ import java.net.URI;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
 
-/**
- * Racine des exceptions métier du service. Chaque exception porte le statut HTTP,
- * le code applicatif et le titre qui seront repris dans le ProblemDetail.
- */
 public abstract class ReclamationException extends RuntimeException {
 
     private static final String BASE_TYPE = "https://gestion.eniad/erreurs/";
