@@ -1,0 +1,37 @@
+@startuml seq-f13-consultation-archives
+title F13 - Consulter et télécharger une archive
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequence {
+  ParticipantBackgroundColor #EAF2FA
+  ParticipantBorderColor #00457C
+  ActorBorderColor #00457C
+  LifeLineBorderColor #00457C
+  ArrowColor #444444
+}
+autonumber
+actor "Personnel" as Per
+participant "API Gateway" as GW
+participant "document-service" as Doc
+database "document_db" as DB
+participant "MinIO" as S3
+
+Per -> GW : GET /api/archives?annee&type&filiere
+GW -> Doc : requête + JWT
+break pas un membre du personnel
+  Doc --> Per : 403
+end
+Doc -> DB : documents où archive = true (filtres, page)
+Doc --> Per : 200 PageDocument
+Per -> GW : GET /api/documents/{id}/contenu
+GW -> Doc : requête + JWT
+Doc -> DB : lire Document
+break document introuvable
+  Doc --> Per : 404
+end
+Doc -> Doc : vérifier les droits selon le type
+Doc -> S3 : demander une URL présignée (5 minutes)
+S3 --> Doc : url
+Doc --> Per : 200 url, expireA
+Per -> S3 : télécharger le fichier
+@enduml

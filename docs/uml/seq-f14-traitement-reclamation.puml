@@ -1,0 +1,47 @@
+@startuml seq-f14-traitement-reclamation
+title F14 - Traiter une réclamation
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequence {
+  ParticipantBackgroundColor #EAF2FA
+  ParticipantBorderColor #00457C
+  ActorBorderColor #00457C
+  LifeLineBorderColor #00457C
+  ArrowColor #444444
+}
+autonumber
+actor "Enseignant destinataire" as Ens
+participant "API Gateway" as GW
+participant "reclamation-service" as Rec
+database "reclamation_db" as DB
+queue Kafka
+participant "notes-service" as Notes
+
+Ens -> GW : PATCH /api/reclamations/{id}/prise-en-charge
+GW -> Rec : requête + JWT
+break pas l'enseignant destinataire
+  Rec --> Ens : 403
+end
+Rec -> DB : statut = EN_COURS, ajouter l'historique
+Rec --> Ens : 200
+Ens -> GW : POST /api/reclamations/{id}/decision
+GW -> Rec : decision, nouvelleNote, reponse
+break décision déjà prise
+  Rec --> Ens : 409
+end
+alt ACCEPTEE
+  break note hors de [0 ; 20], identique, ou réponse absente
+    Rec --> Ens : 400
+  end
+  Rec -> DB : ACCEPTEE, ajouter l'historique
+  Rec ->> Kafka : ReclamationAcceptee
+  Kafka ->> Notes : appliquer la correction (F15)
+else REJETEE
+  break réponse de moins de 20 caractères
+    Rec --> Ens : 400
+  end
+  Rec -> DB : REJETEE, ajouter l'historique
+  Rec ->> Kafka : ReclamationRejetee
+end
+Rec --> Ens : 200 décision enregistrée
+@enduml
