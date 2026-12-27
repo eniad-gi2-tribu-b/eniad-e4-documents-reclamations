@@ -4,9 +4,7 @@ info:
   version: 1.0.0
   description: |
     Gestion ENIAD, équipe E4. PV en PDF (F12), archives (F13), exports des redoublants (F16),
-    relevés et attestations vérifiables (P7, bonus), pièces jointes de réclamation.
-    Port : 8085. Stockage des fichiers : MinIO (bucket par année, clé type/pvId/version.pdf).
-    La base ne contient que les métadonnées.
+    relevés et attestations (P7, bonus), pièces jointes de réclamation. Port : 8085.
 servers:
   - url: http://localhost:8080
     description: API Gateway (le front-end ne parle qu'à la Gateway)
@@ -55,7 +53,7 @@ paths:
     get:
       tags: [Documents]
       summary: Rechercher des documents (F8)
-      description: "Rôle : personnel (SCOLARITE, DIRECTION, COORDONNATEUR, ENSEIGNANT)."
+      description: "Rôle : personnel. Recherche de documents (F8)."
       parameters:
         - { name: type, in: query, schema: { $ref: '#/components/schemas/TypeDocument' } }
         - { name: annee, in: query, schema: { type: string, example: 2025-2026 } }
@@ -95,9 +93,9 @@ paths:
       tags: [Documents]
       summary: Télécharger un document (URL présignée MinIO valable 5 minutes)
       description: |
-        Un PV n'est accessible qu'au personnel. Un relevé ou une attestation : à l'étudiant concerné
-        et au personnel. Une pièce jointe : à l'étudiant, à l'enseignant destinataire de la
-        réclamation et à la scolarité.
+        Droits : un PV n'est accessible qu'au personnel (403 pour un étudiant) ; un relevé ou une
+        attestation, à l'étudiant concerné et au personnel ; une pièce jointe, à l'étudiant, à
+        l'enseignant destinataire de la réclamation et à la scolarité.
       parameters:
         - $ref: '#/components/parameters/DocumentId'
       responses:
@@ -116,7 +114,7 @@ paths:
     post:
       tags: [Documents]
       summary: Déposer la pièce jointe d'une réclamation
-      description: "Rôle : ETUDIANT. PDF, JPG ou PNG, 5 Mo au plus. Type enregistré : PIECE_RECLAMATION."
+      description: "Rôle : ETUDIANT. Pièce jointe de réclamation (PDF, JPG, PNG, 5 Mo au plus), type PIECE_RECLAMATION."
       requestBody:
         required: true
         content:
@@ -150,12 +148,11 @@ paths:
         '400': { $ref: '#/components/responses/Erreur' }
         '401': { $ref: '#/components/responses/Erreur' }
         '403': { $ref: '#/components/responses/Erreur' }
-        '422': { $ref: '#/components/responses/Erreur' }
   /api/documents/redoublants:
     post:
       tags: [Documents]
       summary: Exporter la liste arrêtée des redoublants (F16)
-      description: "Rôle : SCOLARITE. PDF, ou XLSX via Apache POI, une ligne par étudiant et ses modules à repasser."
+      description: "Rôle : SCOLARITE. Liste arrêtée des redoublants et de leurs modules à repasser (XLSX via Apache POI)."
       parameters:
         - { name: annee, in: query, required: true, schema: { type: string, example: 2025-2026 } }
         - { name: filiere, in: query, required: true, schema: { type: string, example: GINF } }
@@ -181,14 +178,14 @@ paths:
                 dateGeneration: 2026-12-22T11:00:00Z
                 generePar: scolarite01
                 archive: false
+        '400': { $ref: '#/components/responses/Erreur' }
         '401': { $ref: '#/components/responses/Erreur' }
         '403': { $ref: '#/components/responses/Erreur' }
-        '404': { $ref: '#/components/responses/Erreur' }
   /api/documents/releves/moi:
     post:
       tags: [Documents]
       summary: Générer mon relevé de notes avec QR code (P7, bonus)
-      description: "Rôle : ETUDIANT, pour un PV définitif. Le numero_etudiant est lu dans le jeton."
+      description: "Rôle : ETUDIANT. Relevé de notes (P7, bonus) pour un PV définitif."
       parameters:
         - { name: pvId, in: query, required: true, schema: { type: integer, format: int64 } }
       responses:
@@ -214,12 +211,11 @@ paths:
                 archive: false
         '401': { $ref: '#/components/responses/Erreur' }
         '403': { $ref: '#/components/responses/Erreur' }
-        '409': { $ref: '#/components/responses/Erreur' }
   /api/documents/verification/{sha256}:
     get:
       tags: [Documents]
       summary: Vérifier l'authenticité d'un document (P7, bonus)
-      description: Seule route publique, configurée sans authentification dans la Gateway. Aucune note n'est renvoyée.
+      description: "Route publique (sans authentification dans la Gateway). Indique le type, la date et la validité du document, sans aucune note."
       security: []
       parameters:
         - { name: sha256, in: path, required: true, schema: { type: string, example: 6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b } }
@@ -240,8 +236,8 @@ paths:
       summary: Clôturer une année universitaire (F13)
       description: |
         Rôle : DIRECTION. Refusé (409) si un PV de l'année n'est pas DEFINITIF
-        (vérification Feign auprès de notes-service). Marque les documents de l'année comme
-        archivés (lecture seule), enregistre la clôture et publie AnneeCloturee.
+        (vérification Feign auprès de notes-service). Marque tous les documents de l'année comme
+        archivés (lecture seule), enregistre ClotureAnnee et publie AnneeCloturee.
       parameters:
         - { name: annee, in: path, required: true, schema: { type: string, example: 2025-2026 } }
       responses:
@@ -273,7 +269,7 @@ paths:
     get:
       tags: [Archives]
       summary: Consulter les archives
-      description: "Rôle : personnel. Consultation par année, type, filière et semestre."
+      description: "Rôle : personnel. Les archives se consultent par année, type, filière et semestre."
       parameters:
         - { name: annee, in: query, schema: { type: string, example: 2025-2026 } }
         - { name: type, in: query, schema: { $ref: '#/components/schemas/TypeDocument' } }

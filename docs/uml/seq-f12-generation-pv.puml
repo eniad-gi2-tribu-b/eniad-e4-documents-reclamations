@@ -1,0 +1,41 @@
+@startuml seq-f12-generation-pv
+title F12 - Générer le PV de délibération
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequence {
+  ParticipantBackgroundColor #EAF2FA
+  ParticipantBorderColor #00457C
+  ActorBorderColor #00457C
+  LifeLineBorderColor #00457C
+  ArrowColor #444444
+}
+autonumber
+actor "Scolarité" as Sco
+participant "API Gateway" as GW
+participant "document-service" as Doc
+participant "notes-service" as Notes
+participant "MinIO" as S3
+database "document_db" as DB
+queue Kafka
+
+Sco -> GW : POST /api/documents/pv/{pvId}
+GW -> Doc : requête + JWT
+break rôle différent de SCOLARITE
+  Doc --> Sco : 403 ACCES_REFUSE
+end
+Doc -> Notes : GET /api/pv/{pvId}/deliberation (Feign)
+break PV introuvable
+  Notes --> Doc : 404
+  Doc --> Sco : 404
+end
+Notes --> Doc : données et statut du PV
+break année clôturée (F13)
+  Doc --> Sco : 409 ANNEE_CLOTUREE
+end
+Doc -> DB : chercher la dernière version (type, pvId)
+Doc -> Doc : générer le PDF, calculer le SHA-256
+Doc -> S3 : déposer le fichier (cleStockage)
+Doc -> DB : enregistrer Document (version + 1)
+Doc ->> Kafka : PvGenere
+Doc --> Sco : 201 Created + Location
+@enduml
