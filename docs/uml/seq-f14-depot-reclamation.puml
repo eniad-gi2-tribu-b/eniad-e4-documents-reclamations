@@ -1,0 +1,44 @@
+@startuml seq-f14-depot-reclamation
+title F14 - Déposer une réclamation
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequence {
+  ParticipantBackgroundColor #EAF2FA
+  ParticipantBorderColor #00457C
+  ActorBorderColor #00457C
+  LifeLineBorderColor #00457C
+  ArrowColor #444444
+}
+autonumber
+actor "Étudiant" as Etu
+participant "API Gateway" as GW
+participant "document-service" as Doc
+participant "reclamation-service" as Rec
+participant "notes-service" as Notes
+database "reclamation_db" as DB
+queue Kafka
+
+opt avec pièce jointe (PDF, JPG, PNG, 5 Mo au plus)
+  Etu -> GW : POST /api/documents/pieces-jointes
+  GW -> Doc : fichier + JWT
+  Doc --> Etu : 201 Document (id)
+end
+Etu -> GW : POST /api/reclamations
+GW -> Rec : pvId, elementCode, motif, pieceJointeDocumentId
+break motif hors de 20 à 2 000 caractères
+  Rec --> Etu : 400
+end
+Rec -> DB : lire FenetreReclamation (pvId)
+break PV non publié en provisoire ou délai dépassé
+  Rec --> Etu : 409 RECLAMATION_HORS_DELAI
+end
+Rec -> DB : réclamation existante (étudiant, PV, élément) ?
+break déjà déposée
+  Rec --> Etu : 409
+end
+Rec -> Notes : lire la note contestée et le responsable du module
+Notes --> Rec : note, enseignantMatricule
+Rec -> DB : enregistrer Reclamation (DEPOSEE) et HistoriqueStatut
+Rec ->> Kafka : ReclamationDeposee
+Rec --> Etu : 201 Created + Location
+@enduml

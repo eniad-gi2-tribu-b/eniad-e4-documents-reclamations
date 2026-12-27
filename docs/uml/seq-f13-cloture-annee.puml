@@ -1,0 +1,43 @@
+@startuml seq-f13-cloture-annee
+title F13 - Clôturer une année universitaire
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam sequence {
+  ParticipantBackgroundColor #EAF2FA
+  ParticipantBorderColor #00457C
+  ActorBorderColor #00457C
+  LifeLineBorderColor #00457C
+  ArrowColor #444444
+}
+autonumber
+actor "Directeur des études" as Dir
+participant "API Gateway" as GW
+participant "document-service" as Doc
+participant "notes-service" as Notes
+database "document_db" as DB
+queue Kafka
+
+Dir -> GW : POST /api/archives/{annee}/cloture
+GW -> Doc : requête + JWT
+break rôle différent de DIRECTION
+  Doc --> Dir : 403 ACCES_REFUSE
+end
+Doc -> DB : ClotureAnnee existe pour cette année ?
+break année déjà clôturée
+  Doc --> Dir : 409 ANNEE_DEJA_CLOTUREE
+end
+Doc -> Notes : lister les PV de l'année et leur statut (Feign, à définir)
+break notes-service indisponible
+  Doc --> Dir : 503, rien n'est modifié
+end
+Notes --> Doc : PV de l'année
+break au moins un PV non DEFINITIF
+  Doc --> Dir : 409 PV_NON_DEFINITIF
+end
+group transaction
+  Doc -> DB : insérer ClotureAnnee (clé = année)
+  Doc -> DB : archive = true pour les documents de l'année
+end
+Doc ->> Kafka : AnneeCloturee (après le commit)
+Doc --> Dir : 200 ClotureAnnee (nombreDocuments)
+@enduml
