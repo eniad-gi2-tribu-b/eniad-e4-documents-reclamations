@@ -1,5 +1,9 @@
 package ma.eniad.gestion.reclamation.domain;
 
+import ma.eniad.gestion.reclamation.web.error.DecisionDejaPriseException;
+import ma.eniad.gestion.reclamation.web.error.DecisionReclamationInvalideException;
+import ma.eniad.gestion.reclamation.web.error.TransitionReclamationInvalideException;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -79,6 +83,87 @@ public class Reclamation {
         this.dateLimiteReponse = dateLimiteReponse;
         this.statut = Statut.DEPOSEE;
     }
+
+    //  Accepter une réclamation
+
+    public void accepter(BigDecimal nouvelleNote, String reponse, Instant maintenant) {
+
+        verifierPossibiliteDecision();
+
+        if (nouvelleNote == null) {
+            throw new DecisionReclamationInvalideException(
+                    "La nouvelle note est obligatoire."
+            );
+        }
+
+        if (nouvelleNote.compareTo(BigDecimal.ZERO) < 0
+                || nouvelleNote.compareTo(BigDecimal.valueOf(20)) > 0) {
+
+            throw new DecisionReclamationInvalideException(
+                    "La nouvelle note doit être comprise entre 0 et 20."
+            );
+        }
+
+        if (nouvelleNote.compareTo(noteContestee) == 0) {
+            throw new DecisionReclamationInvalideException(
+                    "La nouvelle note doit être différente de la note contestée."
+            );
+        }
+
+        if (reponse == null || reponse.isBlank()) {
+            throw new DecisionReclamationInvalideException(
+                    "Une réponse est obligatoire pour accepter une réclamation."
+            );
+        }
+
+        this.nouvelleNote = nouvelleNote;
+        this.reponse = reponse.trim();
+        this.dateDecision = maintenant;
+        this.statut = Statut.ACCEPTEE;
+    }
+
+    //  Rejeter une réclamation
+
+    public void rejeter(String reponse, Instant maintenant) {
+
+        verifierPossibiliteDecision();
+
+        if (reponse == null || reponse.trim().length() < 20) {
+            throw new DecisionReclamationInvalideException(
+                    "La réponse doit contenir au moins 20 caractères."
+            );
+        }
+
+        this.reponse = reponse.trim();
+        this.dateDecision = maintenant;
+        this.statut = Statut.REJETEE;
+    }
+
+    // Vérification commune aux deux décisions
+
+    private void verifierPossibiliteDecision() {
+
+        if (statut == Statut.ACCEPTEE || statut == Statut.REJETEE) {
+            throw new DecisionDejaPriseException(id);
+        }
+
+        if (statut != Statut.EN_COURS) {
+            throw new TransitionReclamationInvalideException(
+                    "La réclamation doit être prise en charge avant toute décision."
+            );
+        }
+    }
+
+    public void prendreEnCharge() {
+        
+        if (statut != Statut.DEPOSEE) {
+            throw new TransitionReclamationInvalideException(
+                "Seule une réclamation déposée peut être prise en charge."
+        );
+    }
+
+    this.statut = Statut.EN_COURS;
+}
 
     public Long getId() { return id; }
     public String getEtudiantNumero() { return etudiantNumero; }
