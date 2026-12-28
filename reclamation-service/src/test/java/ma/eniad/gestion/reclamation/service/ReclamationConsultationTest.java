@@ -26,12 +26,14 @@ import ma.eniad.gestion.reclamation.repository.ReclamationRepository;
 import ma.eniad.gestion.reclamation.web.error.AccesRefuseException;
 import ma.eniad.gestion.reclamation.web.error.FenetreIntrouvableException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationIntrouvableException;
+import ma.eniad.gestion.reclamation.web.error.TriInvalideException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -184,5 +186,25 @@ class ReclamationConsultationServiceTest {
         assertThat(fenetre.semestreCode()).isEqualTo("S2");
         assertThat(fenetre.statutPv()).isEqualTo("PROVISOIRE");
         assertThat(fenetre.dateLimite()).isEqualTo(MAINTENANT.plus(1, ChronoUnit.DAYS));
+    }
+
+
+    @Test
+    void leCoordonnateurSeulNePeutPasEncoreLister() {
+        assertThatThrownBy(() -> service("", "", "COORDONNATEUR").lister(null, null, null, null, PAGE)).isInstanceOf(AccesRefuseException.class);
+    }
+    
+    @Test
+    void leCoordonnateurSeulNeVoitPasLeDetail() {
+        when(reclamations.findById(15L)).thenReturn(Optional.of(reclamation));
+        assertThatThrownBy(() -> service("", "", "COORDONNATEUR").detail(15L)).isInstanceOf(AccesRefuseException.class);
+    }
+
+    @Test
+    void unTriSurUnChampInconnuEstRefuse() {
+
+        Pageable tri = PageRequest.of(0, 20, Sort.by("abc"));
+        assertThatThrownBy(() -> service("123456", "", "ETUDIANT").mesReclamations(tri)).isInstanceOf(TriInvalideException.class);
+        assertThatThrownBy(() -> service("", "", "SCOLARITE").lister(null, null, null, null, tri)).isInstanceOf(TriInvalideException.class);
     }
 }

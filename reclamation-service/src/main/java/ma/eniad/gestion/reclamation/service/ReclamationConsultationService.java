@@ -3,6 +3,7 @@ package ma.eniad.gestion.reclamation.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import ma.eniad.gestion.reclamation.config.UtilisateurCourant;
 import ma.eniad.gestion.reclamation.domain.FenetreReclamation;
 import ma.eniad.gestion.reclamation.domain.HistoriqueStatut;
@@ -18,6 +19,7 @@ import ma.eniad.gestion.reclamation.web.dto.ReclamationReponse;
 import ma.eniad.gestion.reclamation.web.error.AccesRefuseException;
 import ma.eniad.gestion.reclamation.web.error.FenetreIntrouvableException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationIntrouvableException;
+import ma.eniad.gestion.reclamation.web.error.TriInvalideException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class ReclamationConsultationService {
-
+    
+    private static final Set<String> CHAMPS_TRI = Set.of(
+        "id", "dateDepot", "dateLimiteReponse", "statut", "pvId", "elementCode");
     private final ReclamationRepository reclamations;
     private final HistoriqueStatutRepository historique;
     private final FenetreReclamationRepository fenetres;
@@ -52,6 +56,7 @@ public class ReclamationConsultationService {
         }
         String numero = utilisateur.numeroEtudiant()
                 .orElseThrow(() -> new AccesRefuseException("Numéro d'étudiant absent du jeton."));
+        verifierTri(pageable);
         return PageReponse.de(reclamations.findByEtudiantNumero(numero, pageable).map(ReclamationReponse::from));
     }
 
@@ -67,7 +72,7 @@ public class ReclamationConsultationService {
 
     /**
      * GET liste filtrée. Un enseignant ne voit que les réclamations qui lui sont adressées ;
-     * le coordonnateur, la scolarité et la direction voient tout.
+     * la scolarité et la direction voient tout.
      */
     public PageReponse<ReclamationReponse> lister(Long pvId, Statut statut, String elementCode,
                                                   Boolean enRetard, Pageable pageable) {
@@ -81,6 +86,7 @@ public class ReclamationConsultationService {
         }
         Instant enRetardA = Boolean.TRUE.equals(enRetard) ? Instant.now(clock) : null;
         var spec = ReclamationSpecifications.filtrer(pvId, statut, elementCode, enseignantMatricule, enRetardA);
+        verifierTri(pageable);
         return PageReponse.de(reclamations.findAll(spec, pageable).map(ReclamationReponse::from));
     }
 
@@ -90,8 +96,17 @@ public class ReclamationConsultationService {
         return FenetreReponse.from(f);
     }
 
+    // Le coordonnateur sera ajouté quand l'accès par filière existera.
     private boolean estPersonnel() {
-        return utilisateur.estScolarite() || utilisateur.estDirection() || utilisateur.estCoordonnateur();
+        return utilisateur.estScolarite() || utilisateur.estDirection();
+    }
+
+    private void verifierTri(Pageable pageable) {
+        pageable.getSort().forEach(ordre -> {
+            if (!CHAMPS_TRI.contains(ordre.getProperty())) {
+                throw new TriInvalideException(ordre.getProperty());
+            }
+        });
     }
 
     private boolean peutVoir(Reclamation r) {
