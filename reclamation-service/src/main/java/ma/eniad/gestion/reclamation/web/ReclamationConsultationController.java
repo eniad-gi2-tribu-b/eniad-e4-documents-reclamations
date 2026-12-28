@@ -51,7 +51,7 @@ public class ReclamationConsultationController {
 
     @GetMapping
     @Operation(summary = "Lister les réclamations",
-            description = "Rôles : ENSEIGNANT (ses éléments), COORDONNATEUR, SCOLARITE, DIRECTION. "
+            description = "Rôles : ENSEIGNANT (ses éléments), SCOLARITE, DIRECTION. "
                     + "enRetard=true ne garde que les réclamations sans réponse après la date limite.")
     @ApiResponse(responseCode = "403", description = "Rôle insuffisant")
     public PageReponse<ReclamationReponse> lister(
