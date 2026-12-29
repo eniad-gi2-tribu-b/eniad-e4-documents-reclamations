@@ -64,4 +64,12 @@ class OpenApiContratTest {
                 .andExpect(jsonPath("$.paths['/api/reclamations'].get.parameters[?(@.name=='elementCode')]").exists())
                 .andExpect(jsonPath("$.paths['/api/reclamations'].get.parameters[?(@.name=='enRetard')]").exists());
     }
+    @Test
+    void lesEndpointsDEcritureSontDocumentes() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/reclamations'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/reclamations/{id}/prise-en-charge'].patch").exists())
+                .andExpect(jsonPath("$.paths['/api/reclamations/{id}/decision'].post").exists());
+    }
 }
