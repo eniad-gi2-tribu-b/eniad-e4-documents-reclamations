@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReclamationService {
 
     /** Délai laissé à l'enseignant pour répondre. */
-    static final Duration DELAI_REPONSE = Duration.ofHours(72);
+    static final Duration DELAI_REPONSE = Duration.ofDays(5);
 
     private final ReclamationRepository reclamations;
     private final HistoriqueStatutRepository historique;
