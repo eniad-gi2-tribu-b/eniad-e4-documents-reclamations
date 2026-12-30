@@ -19,10 +19,12 @@ import ma.eniad.gestion.reclamation.web.error.AccesRefuseException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationDejaDeposeeException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationHorsDelaiException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationIntrouvableException;
+import ma.eniad.gestion.reclamation.web.error.ReponseReclamationHorsDelaiException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -34,7 +36,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class ReclamationService {
 
     /** Délai laissé à l'enseignant pour répondre. */
-    static final Duration DELAI_REPONSE = Duration.ofDays(5);
+    private final Duration delaiReponse;
 
     private final ReclamationRepository reclamations;
     private final HistoriqueStatutRepository historique;
@@ -48,7 +50,8 @@ public class ReclamationService {
     public ReclamationService(ReclamationRepository reclamations, HistoriqueStatutRepository historique,
                               FenetreReclamationRepository fenetres, NotesClient notes,
                               ReferentielClient referentiel, ReclamationEventPublisher evenements,
-                              UtilisateurCourant utilisateur, Clock clock) {
+                              UtilisateurCourant utilisateur, Clock clock,
+                              @Value("${eniad.reclamation.delai-reponse-jours:5}") long delaiReponseJours) {
         this.reclamations = reclamations;
         this.historique = historique;
         this.fenetres = fenetres;
@@ -57,6 +60,7 @@ public class ReclamationService {
         this.evenements = evenements;
         this.utilisateur = utilisateur;
         this.clock = clock;
+        this.delaiReponse = Duration.ofDays(delaiReponseJours);
     }
 
     public ReclamationReponse deposer(ReclamationCreation demande) {
@@ -82,7 +86,7 @@ public class ReclamationService {
 
         Reclamation r = reclamations.save(new Reclamation(numero, demande.pvId(), demande.elementCode(), note,
                 demande.motif().trim(), demande.pieceJointeDocumentId(), enseignant,
-                maintenant, maintenant.plus(DELAI_REPONSE)));
+                maintenant, maintenant.plus(delaiReponse)));
         historique.save(new HistoriqueStatut(r.getId(), null, Statut.DEPOSEE, numero, maintenant));
 
         var evenement = new ReclamationPayloads.Deposee(r.getId(), numero, r.getPvId(), r.getElementCode(), enseignant);
@@ -92,6 +96,8 @@ public class ReclamationService {
 
     public ReclamationReponse prendreEnCharge(Long id) {
         Reclamation r = pourEnseignantDestinataire(id);
+        verifierDelaiReponse(r);
+
         Statut ancien = r.getStatut();
         r.prendreEnCharge();
         historique.save(new HistoriqueStatut(id, ancien, r.getStatut(), r.getEnseignantMatricule(), Instant.now(clock)));
@@ -100,6 +106,8 @@ public class ReclamationService {
 
     public ReclamationReponse decider(Long id, DecisionRequete demande) {
         Reclamation r = pourEnseignantDestinataire(id);
+        verifierDelaiReponse(r);
+
         Statut ancien = r.getStatut();
         Instant maintenant = Instant.now(clock);
         boolean acceptee = demande.decision() == DecisionRequete.Choix.ACCEPTEE;
@@ -120,6 +128,14 @@ public class ReclamationService {
             apresValidation(() -> evenements.publierRejetee(evenement));
         }
         return ReclamationReponse.from(r);
+    }
+
+    private void verifierDelaiReponse(Reclamation reclamation) {
+        Instant maintenant = Instant.now(clock);
+
+        if (!maintenant.isBefore(reclamation.getDateLimiteReponse())) {
+            throw new ReponseReclamationHorsDelaiException();
+        }
     }
 
     private Reclamation pourEnseignantDestinataire(Long id) {

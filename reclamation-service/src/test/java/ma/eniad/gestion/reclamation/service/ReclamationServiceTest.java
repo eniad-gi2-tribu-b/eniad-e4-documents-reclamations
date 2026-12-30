@@ -22,6 +22,7 @@ import ma.eniad.gestion.reclamation.web.dto.DecisionRequete;
 import ma.eniad.gestion.reclamation.web.dto.ReclamationCreation;
 import ma.eniad.gestion.reclamation.web.error.AccesRefuseException;
 import ma.eniad.gestion.reclamation.web.error.ReclamationHorsDelaiException;
+import ma.eniad.gestion.reclamation.web.error.ReponseReclamationHorsDelaiException;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
@@ -55,7 +56,7 @@ class ReclamationServiceTest {
         return new ReclamationService(reclamations, historique, fenetres, new NotesClientSimule(),
                 new ReferentielClientSimule(), evenements,
                 new UtilisateurCourantProvisoire(numero, matricule, "", roles),
-                Clock.fixed(MAINTENANT, ZoneOffset.UTC));
+                Clock.fixed(MAINTENANT, ZoneOffset.UTC), 5L);
     }
 
     private void fenetre(Instant limite) {
@@ -104,5 +105,16 @@ class ReclamationServiceTest {
     void unAutreEnseignantEstRefuse() {
         assertThatThrownBy(() -> service("", "ens017", "ENSEIGNANT").prendreEnCharge(15L))
                 .isInstanceOf(AccesRefuseException.class);
+    }
+
+    @Test
+    void priseEnChargeHorsDelaiRefusee() {
+        ReflectionTestUtils.setField(
+            existante,
+            "dateLimiteReponse",
+            MAINTENANT.minusSeconds(1)
+        );
+
+        assertThatThrownBy(() -> service("", "ens042", "ENSEIGNANT").prendreEnCharge(15L)).isInstanceOf(ReponseReclamationHorsDelaiException.class);
     }
 }

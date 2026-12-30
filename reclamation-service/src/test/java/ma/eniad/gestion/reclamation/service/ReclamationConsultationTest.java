@@ -193,7 +193,7 @@ class ReclamationConsultationServiceTest {
     void leCoordonnateurSeulNePeutPasEncoreLister() {
         assertThatThrownBy(() -> service("", "", "COORDONNATEUR").lister(null, null, null, null, PAGE)).isInstanceOf(AccesRefuseException.class);
     }
-    
+
     @Test
     void leCoordonnateurSeulNeVoitPasLeDetail() {
         when(reclamations.findById(15L)).thenReturn(Optional.of(reclamation));

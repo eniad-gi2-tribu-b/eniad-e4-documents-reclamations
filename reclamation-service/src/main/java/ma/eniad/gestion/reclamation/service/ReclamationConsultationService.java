@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class ReclamationConsultationService {
-    
+
     private static final Set<String> CHAMPS_TRI = Set.of(
         "id", "dateDepot", "dateLimiteReponse", "statut", "pvId", "elementCode");
     private final ReclamationRepository reclamations;

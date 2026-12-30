@@ -19,7 +19,8 @@ class FenetreReclamationTest {
         var f = fenetre("PROVISOIRE");
         assertThat(f.estOuverteA(Instant.parse("2026-12-21T09:00:00Z"))).isTrue();
         assertThat(f.estOuverteA(OUVERTURE)).isTrue();
-        assertThat(f.estOuverteA(LIMITE)).isTrue();
+        assertThat(f.estOuverteA(LIMITE)).isFalse();
+        assertThat(f.estOuverteA(LIMITE.minusSeconds(1))).isTrue();
     }
 
     @Test

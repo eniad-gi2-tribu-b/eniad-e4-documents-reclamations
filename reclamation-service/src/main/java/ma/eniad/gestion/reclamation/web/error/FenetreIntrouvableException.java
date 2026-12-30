@@ -2,7 +2,7 @@ package ma.eniad.gestion.reclamation.web.error;
 
 import org.springframework.http.HttpStatus;
 
-// 404 - aucune fenêtre de réclamation pour ce PV 
+// 404 - aucune fenêtre de réclamation pour ce PV
 public class FenetreIntrouvableException extends ReclamationException {
 
     public static final String CODE = "FENETRE_INTROUVABLE";
