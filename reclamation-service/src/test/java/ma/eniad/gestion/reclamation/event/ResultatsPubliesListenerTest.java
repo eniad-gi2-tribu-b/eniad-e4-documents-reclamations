@@ -20,15 +20,28 @@ import tools.jackson.databind.json.JsonMapper;
 class ResultatsPubliesListenerTest {
 
     private static final String MESSAGE = """
-            {"eventId":"e-1","type":"ResultatsPublies","version":1,
-             "occurredAt":"2026-12-29T10:00:00Z","source":"notes-service",
-             "payload":{"pvId":1,"anneeUniversitaire":"2026-2027","semestreCode":"S1","statut":"PROVISOIRE"}}
-            """;
+        {
+            "eventId": "e-1",
+            "type": "ResultatsPublies",
+            "version": 1,
+            "occurredAt": "2026-12-29T10:00:00Z",
+            "source": "notes-service",
+            "payload": {
+                "pvId": 1,
+                "anneeUniversitaire": "2026-2027",
+                "semestre": "S1",
+                "session": 1,
+                "objetElp": "AIIR2005",
+                "statut": "PROVISOIRE",
+                "dateLimiteReclamation": "2026-12-31T10:00:00Z"
+            }
+        }
+        """;
 
     private final FenetreReclamationRepository fenetres = mock(FenetreReclamationRepository.class);
     private final EvenementTraiteRepository traites = mock(EvenementTraiteRepository.class);
     private final ResultatsPubliesListener listener =
-            new ResultatsPubliesListener(fenetres, traites, JsonMapper.builder().build(), 48);
+            new ResultatsPubliesListener(fenetres, traites, JsonMapper.builder().build());
 
     @Test
     void creeLaFenetrePour48Heures() {
@@ -52,6 +65,77 @@ class ResultatsPubliesListenerTest {
     }
 
     @Test
+    void ignoreUnEvenementPlusAncienPourNePasRevenirAuStatutProvisoire() {
+        Instant dateLimite = Instant.parse("2026-12-31T10:00:00Z");
+        Instant dateEvenementRecent = Instant.parse("2026-12-29T11:00:00Z");
+
+        FenetreReclamation fenetreExistante = new FenetreReclamation(
+            1L,
+            "2026-2027",
+            "S1",
+            Instant.parse("2026-12-29T10:00:00Z"),
+            dateLimite,
+            "PROVISOIRE"
+        );
+
+        when(fenetres.findById(1L)).thenReturn(Optional.of(fenetreExistante));
+
+        // Premier événement : le PV devient DEFINITIF à 11h.
+        String evenementDefinitif = """
+            {
+                "eventId": "e-3",
+                "type": "ResultatsPublies",
+                "version": 1,
+                "occurredAt": "2026-12-29T11:00:00Z",
+                "source": "notes-service",
+                "payload": {
+                    "pvId": 1,
+                    "anneeUniversitaire": "2026-2027",
+                    "semestre": "S1",
+                    "session": 1,
+                    "objetElp": "AIIR2005",
+                    "statut": "DEFINITIF",
+                    "dateLimiteReclamation": "2026-12-31T10:00:00Z"
+                }
+            }
+            """;
+
+        listener.recevoir(evenementDefinitif);
+
+        // Deuxième événement : ancien événement reçu en retard à 10h30.
+        String ancienEvenement = """
+            {
+                "eventId": "e-4",
+                "type": "ResultatsPublies",
+                "version": 1,
+                "occurredAt": "2026-12-29T10:30:00Z",
+                "source": "notes-service",
+                "payload": {
+                    "pvId": 1,
+                    "anneeUniversitaire": "2026-2027",
+                    "semestre": "S1",
+                    "session": 1,
+                    "objetElp": "AIIR2005",
+                    "statut": "PROVISOIRE",
+                    "dateLimiteReclamation": "2026-12-31T10:00:00Z"
+                }
+            }
+            """;
+
+        listener.recevoir(ancienEvenement);
+
+        // Vérifications : l'ancien événement ne doit rien écraser.
+        assertThat(fenetreExistante.getStatutPv()).isEqualTo("DEFINITIF");
+        assertThat(fenetreExistante.getDateDernierEvenement())
+                .isEqualTo(dateEvenementRecent);
+
+        assertThat(fenetreExistante.getDateLimite()).isEqualTo(dateLimite);
+
+        verify(fenetres, never()).save(any());
+        verify(traites, org.mockito.Mockito.times(2)).save(any());
+    }
+
+    @Test
     void refuseUnEvenementJsonNull() {
         assertThatThrownBy(() -> listener.recevoir("null")).isInstanceOf(IllegalArgumentException.class).hasMessage("Événement ResultatsPublies absent.");
     }
@@ -64,7 +148,14 @@ class ResultatsPubliesListenerTest {
         "occurredAt": "2026-12-29T10:00:00Z"
         }
         """;
-        assertThatThrownBy(() -> listener.recevoir(messageIncomplet)).isInstanceOf(IllegalArgumentException.class).hasMessage("Événement ResultatsPublies incomplet.");
+        assertThatThrownBy(() -> listener.recevoir(messageIncomplet)).isInstanceOf(IllegalArgumentException.class).hasMessage("Événement ResultatsPublies incomplet ou invalide.");
+    }
+
+    @Test
+    void refuseUnJsonMalForme() {
+        assertThatThrownBy(() -> listener.recevoir("{json invalide"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Format JSON de l'événement ResultatsPublies invalide.");
     }
 
     @Test
@@ -109,12 +200,18 @@ class ResultatsPubliesListenerTest {
         String nouvelEvenement = """
             {
                 "eventId": "e-3",
+                "type": "ResultatsPublies",
+                "version": 1,
                 "occurredAt": "2026-12-29T11:00:00Z",
+                "source": "notes-service",
                 "payload": {
                     "pvId": 1,
                     "anneeUniversitaire": "2026-2027",
-                    "semestreCode": "S1",
-                    "statut": "DEFINITIF"
+                    "semestre": "S1",
+                    "session": 1,
+                    "objetElp": "AIIR2005",
+                    "statut": "DEFINITIF",
+                    "dateLimiteReclamation": "2026-12-31T10:00:00Z"
                 }
             }
             """;

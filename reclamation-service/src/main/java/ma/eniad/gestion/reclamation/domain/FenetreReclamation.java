@@ -34,6 +34,9 @@ public class FenetreReclamation {
     @Column(name = "statut_pv", nullable = false, length = 20)
     private String statutPv;
 
+    @Column(name = "date_dernier_evenement", nullable = false)
+    private Instant dateDernierEvenement;
+
     protected FenetreReclamation() {
         // requis par JPA
     }
@@ -46,6 +49,7 @@ public class FenetreReclamation {
         this.dateOuverture = dateOuverture;
         this.dateLimite = dateLimite;
         this.statutPv = statutPv;
+        this.dateDernierEvenement = dateOuverture;
     }
 
 
@@ -53,6 +57,17 @@ public class FenetreReclamation {
         return STATUT_PV_PROVISOIRE.equals(statutPv)
                 && !maintenant.isBefore(dateOuverture)
                 && maintenant.isBefore(dateLimite);
+    }
+
+    public boolean appliquerEvenement(Instant dateEvenement, String nouveauStatutPv) {
+        if (!dateEvenement.isAfter(dateDernierEvenement)) {
+            return false;
+        }
+
+        this.dateDernierEvenement = dateEvenement;
+        this.statutPv = nouveauStatutPv;
+
+        return true;
     }
 
     
@@ -67,4 +82,7 @@ public class FenetreReclamation {
     public Instant getDateOuverture() { return dateOuverture; }
     public Instant getDateLimite() { return dateLimite; }
     public String getStatutPv() { return statutPv; }
+    public Instant getDateDernierEvenement() {
+        return dateDernierEvenement;
+    }
 }
