@@ -56,6 +56,9 @@ public class ResultatsPubliesListener {
     }
 
     private void verifier(Message m) {
+        if (m == null) {
+            throw new IllegalArgumentException("Événement ResultatsPublies absent.");
+        }
         Payload p = m.payload();
         if (m.eventId() == null || m.occurredAt() == null || p == null || p.pvId() == null
                 || p.anneeUniversitaire() == null || p.semestreCode() == null || p.statut() == null) {
