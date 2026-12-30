@@ -52,7 +52,7 @@ public class FenetreReclamation {
     public boolean estOuverteA(Instant maintenant) {
         return STATUT_PV_PROVISOIRE.equals(statutPv)
                 && !maintenant.isBefore(dateOuverture)
-                && !maintenant.isAfter(dateLimite);
+                && maintenant.isBefore(dateLimite);
     }
 
     

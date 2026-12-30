@@ -23,3 +23,6 @@ eniad:
     mode: jwt
   clients:
     mode: simule
+  reclamation:
+    delai-heures: 48
+    delai-reponse-jours: 5
