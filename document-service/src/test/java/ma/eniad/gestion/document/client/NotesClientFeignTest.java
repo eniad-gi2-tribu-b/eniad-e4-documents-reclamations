@@ -19,13 +19,21 @@ import ma.eniad.gestion.document.pv.ElementPv;
 import ma.eniad.gestion.document.pv.NoteElement;
 import ma.eniad.gestion.document.pv.PvData;
 import ma.eniad.gestion.document.pv.StatutPv;
+import ma.eniad.gestion.document.web.error.AccesRefuseException;
+import ma.eniad.gestion.document.web.error.JetonRefuseException;
 import ma.eniad.gestion.document.web.error.NotesServiceIndisponibleException;
 import ma.eniad.gestion.document.web.error.PvIntrouvableException;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -47,6 +55,7 @@ class NotesClientFeignTest {
     private static volatile int statutPv;
     private static volatile String corpsPv;
     private static final List<String> REQUETES = new CopyOnWriteArrayList<>();
+    private static final List<String> JETONS = new CopyOnWriteArrayList<>();
 
     @Autowired
     private NotesClient notes;
@@ -73,6 +82,7 @@ class NotesClientFeignTest {
         SERVEUR.setExecutor(FILS);
         SERVEUR.createContext("/", echange -> {
             REQUETES.add(echange.getRequestMethod() + " " + echange.getRequestURI());
+            JETONS.add(String.valueOf(echange.getRequestHeaders().getFirst("Authorization")));
             boolean deliberation = echange.getRequestURI().getPath().endsWith("/deliberation");
             try {
                 Thread.sleep(attenteMs);
@@ -101,10 +111,15 @@ class NotesClientFeignTest {
     void reponseParDefaut() {
         attenteMs = 0;
         repondre(200, EXEMPLE);
-        // Seul le nom dateEdition est confirmé pour GET /api/pv/{id}.
         statutPv = 200;
-        corpsPv = "{\"id\": 1, \"dateEdition\": \"2026-06-24\"}";
+        corpsPv = "{\"id\": 1, \"dateEdition\": \"2026-06-24T09:30:00Z\"}";
         REQUETES.clear();
+        JETONS.clear();
+    }
+
+    @AfterEach
+    void deconnecter() {
+        SecurityContextHolder.clearContext();
     }
 
     private static void repondre(int nouveauStatut, String nouveauCorps) {
@@ -141,6 +156,41 @@ class NotesClientFeignTest {
             assertThat(d.numero()).isEqualTo("123477");
             assertThat(d.decision()).isEqualTo("NON_VALIDE");
         });
+    }
+
+    @Test
+    void transmetLeJetonDeLUtilisateurAuxDeuxAppels() {
+        Jwt jwt = Jwt.withTokenValue("jeton-de-test").header("alg", "none").subject("scolarite01").build();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt));
+
+        notes.deliberation(1L);
+
+        assertThat(JETONS).containsExactly("Bearer jeton-de-test", "Bearer jeton-de-test");
+    }
+
+    @Test
+    void sansUtilisateurAucunJetonNEstEnvoye() {
+        notes.deliberation(1L);
+        assertThat(JETONS).containsExactly("null", "null");
+    }
+
+    @Test
+    void jetonRefuseParNotesService() {
+        repondre(401, "{}");
+        assertThatThrownBy(() -> notes.deliberation(7L)).isInstanceOf(JetonRefuseException.class);
+    }
+
+    @Test
+    void roleInsuffisantPourNotesService() {
+        repondre(403, "{}");
+        assertThatThrownBy(() -> notes.deliberation(7L)).isInstanceOf(AccesRefuseException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"dateEdition\": null}", "{\"dateEdition\": \"\"}"})
+    void accepteUneDateDEditionVide(String corpsSansDate) {
+        corpsPv = corpsSansDate;
+        assertThat(notes.deliberation(1L).dateEdition()).isNull();
     }
 
     @Test

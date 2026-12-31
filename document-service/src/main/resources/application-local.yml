@@ -12,3 +12,10 @@ spring:
 eniad:
   clients:
     mode: simule
+    notes:
+      url: ${NOTES_SERVICE_URL:http://localhost:8083}
+
+# Pas besoin d'Eureka pour travailler en local
+eureka:
+  client:
+    enabled: false

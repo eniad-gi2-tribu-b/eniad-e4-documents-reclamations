@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import ma.eniad.gestion.document.pv.LignePv;
@@ -66,12 +67,10 @@ class DeliberationReponseTest {
     }
 
     @Test
-    void litLaDateDEdition() {
-        assertThat(new PvReponse("2026-06-24").date(5L)).isEqualTo(DATE);
-        assertThat(new PvReponse("2026-06-24T09:30:00Z").date(5L)).isEqualTo(DATE);
-        assertThat(new PvReponse(null).date(5L)).isNull();
-        assertThatThrownBy(() -> new PvReponse("24/06/2026").date(5L))
-                .isInstanceOf(NotesServiceIndisponibleException.class).hasMessageContaining("dateEdition");
+    void laDateDEditionEstLeJourAuMaroc() {
+        assertThat(new PvReponse(Instant.parse("2026-06-24T09:30:00Z")).date()).isEqualTo(DATE);
+        assertThat(new PvReponse(Instant.parse("2026-06-23T23:30:00Z")).date()).isEqualTo(DATE);
+        assertThat(new PvReponse(null).date()).isNull();
     }
 
     private static void refusee(DeliberationReponse reponse, String champ) {
