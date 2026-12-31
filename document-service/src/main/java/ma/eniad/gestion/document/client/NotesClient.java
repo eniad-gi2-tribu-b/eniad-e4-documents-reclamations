@@ -6,6 +6,7 @@ import ma.eniad.gestion.document.pv.PvData;
 public interface NotesClient {
 
     /**
+     * @throws ma.eniad.gestion.document.web.error.PvNonPublieException si le PV n'est ni publié ni définitif (409)
      * @throws ma.eniad.gestion.document.web.error.PvIntrouvableException si le PV n'existe pas (404)
      * @throws ma.eniad.gestion.document.web.error.NotesServiceIndisponibleException si notes-service
      *         est en panne ou répond de façon inexploitable (503)

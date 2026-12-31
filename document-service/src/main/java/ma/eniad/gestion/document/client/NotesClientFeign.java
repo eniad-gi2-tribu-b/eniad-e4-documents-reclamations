@@ -1,6 +1,7 @@
 package ma.eniad.gestion.document.client;
 
 import feign.FeignException;
+import java.util.function.Function;
 import ma.eniad.gestion.document.pv.PvData;
 import ma.eniad.gestion.document.web.error.NotesServiceIndisponibleException;
 import ma.eniad.gestion.document.web.error.PvIntrouvableException;
@@ -20,9 +21,16 @@ class NotesClientFeign implements NotesClient {
 
     @Override
     public PvData deliberation(Long pvId) {
-        DeliberationReponse reponse;
+        DeliberationReponse deliberation = appeler(pvId, api::deliberation);
+        // La date d'édition n'est pas dans la délibération : elle demande un second appel.
+        PvReponse pv = appeler(pvId, api::pv);
+        return deliberation.versPvData(pvId, pv.date(pvId));
+    }
+
+    private static <T> T appeler(Long pvId, Function<Long, T> appel) {
+        T reponse;
         try {
-            reponse = api.deliberation(pvId);
+            reponse = appel.apply(pvId);
         } catch (FeignException.NotFound e) {
             throw new PvIntrouvableException(pvId);
         } catch (FeignException e) {
@@ -32,6 +40,6 @@ class NotesClientFeign implements NotesClient {
         if (reponse == null) {
             throw new NotesServiceIndisponibleException("Le service des notes a renvoyé une réponse vide.");
         }
-        return reponse.versPvData(pvId);
+        return reponse;
     }
 }

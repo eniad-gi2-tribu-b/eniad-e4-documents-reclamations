@@ -17,11 +17,12 @@ class PvPdfGeneratorTest {
     private final PvPdfGenerator generateur = new PvPdfGenerator();
 
     private static PvData pv(StatutPv statut, List<LignePv> lignes) {
-        return new PvData(1L, statut, "2025-2026", null, null, null, null, List.of(), lignes);
+        return new PvData(1L, null, statut, "2025-2026", null, null, null, null, null,
+                List.of(), lignes, List.of());
     }
 
     private static LignePv ligne(String numero, String nom, BigDecimal moyenne) {
-        return new LignePv(numero, nom, "Zoé", moyenne, "VALIDE", List.of());
+        return new LignePv(numero, nom, "Zoé", moyenne, "VALIDE", null, List.of());
     }
 
     private String texte(PvData pv) throws IOException {
@@ -39,7 +40,8 @@ class PvPdfGeneratorTest {
     @Test
     void gardeLesAccents() throws IOException {
         assertThat(texte(new NotesClientSimule().deliberation(2L)))
-                .contains("Procès-verbal de délibération", "PV DÉFINITIF", "Génie informatique",
+                .contains("Procès-verbal de délibération", "PV DÉFINITIF", "GI (données simulées)", "24/06/2026",
+                        "AIIR2505 RECH OPER",
                         "GARÇON", "OUÉDRAOGO", "Loïc", "Maëlle", "Non validé");
     }
 
@@ -65,7 +67,7 @@ class PvPdfGeneratorTest {
     @Test
     void accepteLesValeursAbsentesEtUnPvSansEtudiant() throws IOException {
         assertThat(texte(pv(StatutPv.PROVISOIRE, List.of()))).contains("PV PROVISOIRE", "Nombre d'étudiants : 0");
-        assertThat(texte(pv(StatutPv.PROVISOIRE, List.of(new LignePv("1", null, null, null, null, List.of())))))
+        assertThat(texte(pv(StatutPv.PROVISOIRE, List.of(new LignePv(null, null, null, null, null, null, List.of())))))
                 .contains("Nombre d'étudiants : 1");
     }
 
@@ -80,20 +82,30 @@ class PvPdfGeneratorTest {
 
     @Test
     void afficheLesNotesParElement() throws IOException {
-        LignePv ligne = new LignePv("200101", "Nom", "Prenom", new BigDecimal("11.38"), "VALIDE", List.of(
+        LignePv ligne = new LignePv("200101", "Nom", "Prenom", new BigDecimal("11.38"), "Admis (texte libre)", "Passable", List.of(
                 new NoteElement("AIIR2105", new BigDecimal("13.00"), "VALIDE", BigDecimal.ZERO),
                 new NoteElement("AIIR2505", new BigDecimal("7.00"), "COMPENSE", new BigDecimal("0.5")),
                 new NoteElement("AIIR2605", null, "CODE_INCONNU", null)));
 
-        assertThat(texte(pv(StatutPv.PROVISOIRE, List.of(ligne))))
-                .contains("11,38", "AIIR2105 : 13,00 Validé", "AIIR2505 : 7,00 Compensé (jury : 0,50)",
+        // Un texte trop long pour sa colonne passe à la ligne : on compare sans les retours.
+        assertThat(texte(pv(StatutPv.PROVISOIRE, List.of(ligne))).replaceAll("\\s+", " "))
+                .contains("11,38", "Admis (texte libre)", "Passable", "AIIR2105 : 13,00 Validé", "AIIR2505 : 7,00 Compensé (jury : 0,50)",
                         "AIIR2605 : - CODE_INCONNU");
+    }
+
+    @Test
+    void afficheLesDecisionsDuJury() throws IOException {
+        PvData pv = new PvData(1L, "42", StatutPv.DEFINITIF, "2025-2026", null, null, null, null, null, List.of(),
+                List.of(), List.of(new DecisionJury("123477", "AIIR2505", "VALIDE_PAR_JURY", BigDecimal.ONE, "Rachat")));
+
+        assertThat(texte(pv)).contains("PV n° 42", "Décisions du jury", "123477", "Validé par le jury", "1,00", "Rachat");
     }
 
     @Test
     void nEcritPasLesInformationsAbsentes() throws IOException {
         assertThat(texte(pv(StatutPv.PROVISOIRE, List.of())))
-                .doesNotContain("Filière", "Semestre", "Session", "Date de délibération", "jury");
+                .contains("PV n° 1", "Membres du jury", "Signature :")
+                .doesNotContain("Filière", "Semestre", "Session", "Date d'édition", "Éléments", "Décisions du jury");
     }
 
     @Test

@@ -38,12 +38,24 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.code").value("NOTES_SERVICE_INDISPONIBLE"));
     }
 
+    @Test
+    void pvNonPublieDonne409() throws Exception {
+        mockMvc.perform(get("/test/non-publie"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PV_NON_PUBLIE"));
+    }
+
     @RestController
     static class ControleurDeTest {
 
         @GetMapping("/test/introuvable")
         void introuvable() {
             throw new PvIntrouvableException(7L);
+        }
+
+        @GetMapping("/test/non-publie")
+        void nonPublie() {
+            throw new PvNonPublieException(7L, "DELIBERE");
         }
 
         @GetMapping("/test/panne")

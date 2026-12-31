@@ -8,6 +8,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 @FeignClient(name = "notes-service", url = "${eniad.clients.notes.url}")
 interface NotesFeignApi {
 
+    @GetMapping("/api/pv/{id}")
+    PvReponse pv(@PathVariable("id") Long id);
+
     @GetMapping("/api/pv/{id}/deliberation")
     DeliberationReponse deliberation(@PathVariable("id") Long id);
 }

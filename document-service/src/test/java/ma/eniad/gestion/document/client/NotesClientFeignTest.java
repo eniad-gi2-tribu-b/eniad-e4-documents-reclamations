@@ -10,8 +10,12 @@ import java.io.UncheckedIOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import ma.eniad.gestion.document.pv.ElementPv;
 import ma.eniad.gestion.document.pv.NoteElement;
 import ma.eniad.gestion.document.pv.PvData;
 import ma.eniad.gestion.document.pv.StatutPv;
@@ -40,14 +44,16 @@ class NotesClientFeignTest {
     private static volatile int statut;
     private static volatile String corps;
     private static volatile long attenteMs;
-    private static volatile String requeteRecue;
+    private static volatile int statutPv;
+    private static volatile String corpsPv;
+    private static final List<String> REQUETES = new CopyOnWriteArrayList<>();
 
     @Autowired
     private NotesClient notes;
 
     private static String lireExemple() {
         try (InputStream flux = NotesClientFeignTest.class
-                .getResourceAsStream("/notes-service/deliberation-exemple-provisoire.json")) {
+                .getResourceAsStream("/notes-service/deliberation-exemple.json")) {
             return new String(flux.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -66,15 +72,16 @@ class NotesClientFeignTest {
     static void adresse(DynamicPropertyRegistry registre) {
         SERVEUR.setExecutor(FILS);
         SERVEUR.createContext("/", echange -> {
-            requeteRecue = echange.getRequestMethod() + " " + echange.getRequestURI();
+            REQUETES.add(echange.getRequestMethod() + " " + echange.getRequestURI());
+            boolean deliberation = echange.getRequestURI().getPath().endsWith("/deliberation");
             try {
                 Thread.sleep(attenteMs);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            byte[] octets = corps.getBytes(StandardCharsets.UTF_8);
+            byte[] octets = (deliberation ? corps : corpsPv).getBytes(StandardCharsets.UTF_8);
             echange.getResponseHeaders().add("Content-Type", "application/json");
-            echange.sendResponseHeaders(statut, octets.length == 0 ? -1 : octets.length);
+            echange.sendResponseHeaders(deliberation ? statut : statutPv, octets.length == 0 ? -1 : octets.length);
             if (octets.length > 0) {
                 echange.getResponseBody().write(octets);
             }
@@ -94,6 +101,10 @@ class NotesClientFeignTest {
     void reponseParDefaut() {
         attenteMs = 0;
         repondre(200, EXEMPLE);
+        // Seul le nom dateEdition est confirmé pour GET /api/pv/{id}.
+        statutPv = 200;
+        corpsPv = "{\"id\": 1, \"dateEdition\": \"2026-06-24\"}";
+        REQUETES.clear();
     }
 
     private static void repondre(int nouveauStatut, String nouveauCorps) {
@@ -102,30 +113,40 @@ class NotesClientFeignTest {
     }
 
     @Test
-    void litLExempleDeNotesServiceCompleteParLAnnee() {
-        // L'année manque dans l'exemple reçu : elle est ajoutée ici en attendant la réponse de notes-service.
-        repondre(200, EXEMPLE.replaceFirst("\\{", "{ \"anneeUniversitaire\": \"2025-2026\","));
-
-        PvData pv = notes.deliberation(7L);
+    void litLExempleDeNotesService() {
+        PvData pv = notes.deliberation(1L);
 
         assertThat(notes).isInstanceOf(NotesClientFeign.class);
-        assertThat(requeteRecue).isEqualTo("GET /api/pv/7/deliberation");
-        assertThat(pv.pvId()).isEqualTo(7L);
+        assertThat(REQUETES).containsExactly("GET /api/pv/1/deliberation", "GET /api/pv/1");
+        assertThat(pv.pvId()).isEqualTo(1L);
+        assertThat(pv.numeroPv()).isEqualTo("1");
         assertThat(pv.statut()).isEqualTo(StatutPv.PROVISOIRE);
+        assertThat(pv.anneeUniversitaire()).isEqualTo("2025-2026");
+        assertThat(pv.filiere()).isEqualTo("GI");
+        assertThat(pv.semestre()).isEqualTo("S2");
+        assertThat(pv.objet()).isEqualTo("AIIR2005");
+        assertThat(pv.session()).isEqualTo("1");
+        assertThat(pv.dateEdition()).isEqualTo(LocalDate.of(2026, 6, 24));
+        assertThat(pv.elements()).containsExactly(new ElementPv("AIIR2105", "ADM SYS"),
+                new ElementPv("AIIR2505", "RECH OPER"));
         assertThat(pv.lignes()).singleElement().satisfies(l -> {
-            assertThat(l.numero()).isEqualTo("200101");
+            assertThat(l.numero()).isEqualTo("123456");
             assertThat(l.moyenne()).isEqualByComparingTo("11.38");
             assertThat(l.resultat()).isEqualTo("VALIDE");
+            assertThat(l.mention()).isNull();
             assertThat(l.notes()).extracting(NoteElement::elementCode).containsExactly("AIIR2105", "AIIR2505");
             assertThat(l.notes().get(1).valeur()).isEqualByComparingTo("7.00");
+        });
+        assertThat(pv.decisions()).singleElement().satisfies(d -> {
+            assertThat(d.numero()).isEqualTo("123477");
+            assertThat(d.decision()).isEqualTo("NON_VALIDE");
         });
     }
 
     @Test
-    void lExempleActuelEstRefuseCarLAnneeManque() {
-        assertThatThrownBy(() -> notes.deliberation(7L))
-                .isInstanceOf(NotesServiceIndisponibleException.class)
-                .hasMessageContaining("anneeUniversitaire");
+    void panneSurLeSecondAppelDonneIndisponible() {
+        statutPv = 500;
+        assertThatThrownBy(() -> notes.deliberation(7L)).isInstanceOf(NotesServiceIndisponibleException.class);
     }
 
     @Test

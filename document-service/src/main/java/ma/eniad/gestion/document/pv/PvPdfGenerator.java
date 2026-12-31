@@ -35,15 +35,22 @@ public class PvPdfGenerator {
     private static final float INTERLIGNE = 12;
     private static final float ESPACE_CELLULE = 4;
 
-    private static final String[] TITRES = {"N°", "Numéro", "Nom", "Prénom", "Moyenne", "Résultat", "Notes"};
-    private static final float[] LARGEURS = {25, 55, 85, 75, 48, 62, 165};
+    private static final String[] TITRES = {"N°", "Numéro", "Nom", "Prénom", "Moyenne", "Résultat", "Mention", "Notes"};
+    private static final float[] LARGEURS = {22, 50, 75, 65, 48, 72, 52, 131};
 
-    // Libellés des codes de notes-service ; un code inconnu est affiché tel quel.
+    private static final String[] TITRES_DECISIONS = {"Numéro", "Élément", "Décision", "Points", "Motif"};
+    private static final float[] LARGEURS_DECISIONS = {60, 65, 100, 45, 245};
+
+    // Le PV ne donne pas les membres du jury : lignes vides à remplir à la main.
+    private static final int LIGNES_SIGNATURE = 4;
+
+    // Libellés des résultats de note et des décisions ; un code inconnu est affiché tel quel.
     private static final Map<String, String> RESULTATS = Map.of(
             "VALIDE", "Validé",
             "COMPENSE", "Compensé",
             "NON_VALIDE", "Non validé",
-            "ELIMINATOIRE", "Éliminatoire");
+            "ELIMINATOIRE", "Éliminatoire",
+            "VALIDE_PAR_JURY", "Validé par le jury");
 
     public byte[] generer(PvData pv) {
         try (PDDocument document = new PDDocument()) {
@@ -51,7 +58,8 @@ public class PvPdfGenerator {
             try (Redaction r = new Redaction(document)) {
                 entete(r, pv);
                 tableau(r, pv.lignes());
-                jury(r, pv.jury());
+                decisions(r, pv.decisions());
+                signatures(r);
             }
             piedsDePage(document, pv);
             ByteArrayOutputStream sortie = new ByteArrayOutputStream();
@@ -68,12 +76,15 @@ public class PvPdfGenerator {
         r.ligne(GRAS, 16, "Procès-verbal de délibération");
         r.ligne(GRAS, 11, pv.statut() == StatutPv.DEFINITIF ? "PV DÉFINITIF" : "PV PROVISOIRE");
         r.y -= 6;
-        r.ligne(NORMAL, 10, "PV n° " + pv.pvId() + "   -   Année universitaire : " + pv.anneeUniversitaire());
+        r.ligne(NORMAL, 10, "PV n° " + numero(pv) + "   -   Année universitaire : " + pv.anneeUniversitaire());
         information(r, "Filière", pv.filiere());
         information(r, "Semestre", pv.semestre());
         information(r, "Session", pv.session());
-        information(r, "Date de délibération",
-                pv.dateDeliberation() == null ? null : DATE.format(pv.dateDeliberation()));
+        information(r, "Objet", pv.objet());
+        information(r, "Date d'édition", pv.dateEdition() == null ? null : DATE.format(pv.dateEdition()));
+        information(r, "Éléments", pv.elements().stream()
+                .map(e -> valeur(e.code()) + " " + (e.libelle() == null ? "" : e.libelle()))
+                .map(String::strip).collect(Collectors.joining(", ")));
         r.ligne(NORMAL, 10, "Nombre d'étudiants : " + pv.lignes().size());
         r.y -= 8;
     }
@@ -86,33 +97,54 @@ public class PvPdfGenerator {
     }
 
     private static void tableau(Redaction r, List<LignePv> lignes) throws IOException {
-        r.rangee(GRAS, TITRES);
+        r.rangee(GRAS, LARGEURS, TITRES);
         int rang = 1;
         for (LignePv l : lignes) {
             String[] cellules = {String.valueOf(rang++), valeur(l.numero()), valeur(l.nom()),
-                valeur(l.prenom()), nombre(l.moyenne()), resultat(l.resultat()), notes(l.notes())};
-            if (r.manqueDePlace(hauteur(NORMAL, cellules))) {
-                r.nouvellePage();
-                r.rangee(GRAS, TITRES);
-            }
-            r.rangee(NORMAL, cellules);
+                valeur(l.prenom()), nombre(l.moyenne()), valeur(l.resultat()), valeur(l.mention()),
+                notes(l.notes())};
+            rangeeSuivante(r, LARGEURS, TITRES, cellules);
         }
     }
 
-    private static void jury(Redaction r, List<String> membres) throws IOException {
-        if (membres.isEmpty()) {
+    /** Écrit une rangée, en changeant de page et en répétant les titres si elle ne tient plus. */
+    private static void rangeeSuivante(Redaction r, float[] largeurs, String[] titres, String[] cellules)
+            throws IOException {
+        if (r.manqueDePlace(hauteur(NORMAL, largeurs, cellules))) {
+            r.nouvellePage();
+            r.rangee(GRAS, largeurs, titres);
+        }
+        r.rangee(NORMAL, largeurs, cellules);
+    }
+
+    private static void decisions(Redaction r, List<DecisionJury> decisions) throws IOException {
+        if (decisions.isEmpty()) {
             return;
         }
-        r.y -= 20;
-        // Le titre ne reste pas seul en bas de page.
-        if (r.manqueDePlace(60)) {
+        titreDeSection(r, "Décisions du jury", 60);
+        r.rangee(GRAS, LARGEURS_DECISIONS, TITRES_DECISIONS);
+        for (DecisionJury d : decisions) {
+            rangeeSuivante(r, LARGEURS_DECISIONS, TITRES_DECISIONS, new String[] {valeur(d.numero()),
+                valeur(d.elementCode()), resultat(d.decision()), nombre(d.pointsJury()), valeur(d.motif())});
+        }
+    }
+
+    private static void signatures(Redaction r) throws IOException {
+        titreDeSection(r, "Membres du jury", 30 + LIGNES_SIGNATURE * 30);
+        for (int i = 0; i < LIGNES_SIGNATURE; i++) {
+            r.y -= 12;
+            r.ligne(NORMAL, 10, "Nom : ______________________________     Signature : ______________________________");
+        }
+    }
+
+    // Le titre reste sur la même page que le début de sa section.
+    private static void titreDeSection(Redaction r, String titre, float placeNecessaire) throws IOException {
+        r.y -= 16;
+        if (r.manqueDePlace(placeNecessaire)) {
             r.nouvellePage();
         }
-        r.ligne(GRAS, 11, "Membres du jury et signatures");
-        for (String membre : membres) {
-            r.y -= 10;
-            r.ligne(NORMAL, 10, membre + " : ______________________________");
-        }
+        r.ligne(GRAS, 11, titre);
+        r.y -= 6;
     }
 
     // Écrits à la fin, quand le nombre total de pages est connu.
@@ -121,7 +153,7 @@ public class PvPdfGenerator {
         for (int i = 0; i < total; i++) {
             try (PDPageContentStream flux = new PDPageContentStream(document, document.getPage(i),
                     PDPageContentStream.AppendMode.APPEND, true, true)) {
-                texte(flux, NORMAL, 8, MARGE, 35, "PV n° " + pv.pvId() + " - "
+                texte(flux, NORMAL, 8, MARGE, 35, "PV n° " + numero(pv) + " - "
                         + (pv.statut() == StatutPv.DEFINITIF ? "définitif" : "provisoire")
                         + " - page " + (i + 1) + " / " + total);
             }
@@ -130,6 +162,10 @@ public class PvPdfGenerator {
 
     private static String valeur(String texte) {
         return texte == null || texte.isBlank() ? "-" : texte;
+    }
+
+    private static String numero(PvData pv) {
+        return pv.numeroPv() == null || pv.numeroPv().isBlank() ? String.valueOf(pv.pvId()) : pv.numeroPv();
     }
 
     private static String resultat(String code) {
@@ -217,11 +253,11 @@ public class PvPdfGenerator {
         lignes.add(reste);
     }
 
-    private static float hauteur(PDFont police, String[] cellules) throws IOException {
+    private static float hauteur(PDFont police, float[] largeurs, String[] cellules) throws IOException {
         int lignes = 1;
         for (int i = 0; i < cellules.length; i++) {
             lignes = Math.max(lignes,
-                    couper(police, TAILLE, cellules[i], LARGEURS[i] - 2 * ESPACE_CELLULE).size());
+                    couper(police, TAILLE, cellules[i], largeurs[i] - 2 * ESPACE_CELLULE).size());
         }
         return lignes * INTERLIGNE + ESPACE_CELLULE;
     }
@@ -260,18 +296,18 @@ public class PvPdfGenerator {
             }
         }
 
-        void rangee(PDFont police, String[] cellules) throws IOException {
-            float hauteur = hauteur(police, cellules);
+        void rangee(PDFont police, float[] largeurs, String[] cellules) throws IOException {
+            float hauteur = hauteur(police, largeurs, cellules);
             float x = MARGE;
             for (int i = 0; i < cellules.length; i++) {
-                flux.addRect(x, y - hauteur, LARGEURS[i], hauteur);
+                flux.addRect(x, y - hauteur, largeurs[i], hauteur);
                 flux.stroke();
                 float ligneY = y - INTERLIGNE + 1;
-                for (String morceau : couper(police, TAILLE, cellules[i], LARGEURS[i] - 2 * ESPACE_CELLULE)) {
+                for (String morceau : couper(police, TAILLE, cellules[i], largeurs[i] - 2 * ESPACE_CELLULE)) {
                     texte(flux, police, TAILLE, x + ESPACE_CELLULE, ligneY, morceau);
                     ligneY -= INTERLIGNE;
                 }
-                x += LARGEURS[i];
+                x += largeurs[i];
             }
             y -= hauteur;
         }

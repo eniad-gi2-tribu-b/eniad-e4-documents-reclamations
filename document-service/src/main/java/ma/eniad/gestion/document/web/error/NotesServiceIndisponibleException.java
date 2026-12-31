@@ -15,4 +15,9 @@ public class NotesServiceIndisponibleException extends DocumentException {
     public NotesServiceIndisponibleException(String detail) {
         super(HttpStatus.SERVICE_UNAVAILABLE, CODE, "notes-service indisponible", detail);
     }
+
+    public static NotesServiceIndisponibleException champInexploitable(Long pvId, String champ) {
+        return new NotesServiceIndisponibleException("La réponse du service des notes pour le PV " + pvId
+                + " est inexploitable (champ '" + champ + "' absent ou inattendu).");
+    }
 }
