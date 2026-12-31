@@ -7,3 +7,8 @@ spring:
     hibernate:
       ddl-auto: none
     open-in-view: false
+
+# Faux PV en local ; mettre "feign" pour appeler le vrai notes-service
+eniad:
+  clients:
+    mode: simule

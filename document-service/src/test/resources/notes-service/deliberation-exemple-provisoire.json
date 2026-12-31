@@ -1,0 +1,34 @@
+{
+  "pvId": 7,
+  "statutPv": "DELIBERE",
+  "seuils": { "validation": 12, "eliminatoire": 5, "compensationSemestre": 10 },
+  "resultatsParElement": [
+    { "elementCode": "AIIR2505", "VALIDE": 13, "COMPENSE": 8, "NON_VALIDE": 0, "ELIMINATOIRE": 1 }
+  ],
+  "semestresValides": 21,
+  "totalEtudiants": 22,
+  "lignes": [
+    {
+      "etudiantNumero": "200101",
+      "nom": "Nom",
+      "prenom": "Prenom",
+      "moyenneSemestre": 11.38,
+      "resultatSemestre": "VALIDE",
+      "notes": [
+        { "elementCode": "AIIR2105", "valeur": 13.00, "resultat": "VALIDE", "pointsJury": 0 },
+        { "elementCode": "AIIR2505", "valeur": 7.00, "resultat": "COMPENSE", "pointsJury": 0 }
+      ]
+    }
+  ],
+  "divergences": [
+    {
+      "etudiantNumero": "200124",
+      "ligneFichier": 24,
+      "elementCode": "AIIR2505",
+      "note": 3.00,
+      "resultatDigitRound": "V",
+      "resultatCalcule": "ELIMINATOIRE",
+      "tranchee": false
+    }
+  ]
+}

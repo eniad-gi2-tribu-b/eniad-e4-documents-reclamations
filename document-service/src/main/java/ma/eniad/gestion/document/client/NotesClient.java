@@ -1,0 +1,14 @@
+package ma.eniad.gestion.document.client;
+
+import ma.eniad.gestion.document.pv.PvData;
+
+/** Lecture des PV de délibération dans notes-service. */
+public interface NotesClient {
+
+    /**
+     * @throws ma.eniad.gestion.document.web.error.PvIntrouvableException si le PV n'existe pas (404)
+     * @throws ma.eniad.gestion.document.web.error.NotesServiceIndisponibleException si notes-service
+     *         est en panne ou répond de façon inexploitable (503)
+     */
+    PvData deliberation(Long pvId);
+}
