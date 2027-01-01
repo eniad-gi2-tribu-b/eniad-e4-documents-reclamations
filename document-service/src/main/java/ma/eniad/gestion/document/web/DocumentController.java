@@ -1,17 +1,16 @@
 package ma.eniad.gestion.document.web;
 
 import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
-import ma.eniad.gestion.document.entity.DocumentEntity;
+import ma.eniad.gestion.document.domain.Document;
 import ma.eniad.gestion.document.messaging.PvGenereEvent;
 import ma.eniad.gestion.document.messaging.PvGenereProducer;
 import ma.eniad.gestion.document.repository.DocumentRepository;
 import ma.eniad.gestion.document.security.PvAccessGuard;
+import ma.eniad.gestion.document.service.PvPreparationService;
+import ma.eniad.gestion.document.service.PvPret;
 import ma.eniad.gestion.document.storage.StorageService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,7 +21,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -34,35 +32,38 @@ public class DocumentController {
     private final PvGenereProducer pvGenereProducer;
     private final PvAccessGuard pvAccessGuard;
     private final DocumentRepository documentRepository;
+    private final PvPreparationService pvPreparationService;
 
     public DocumentController(
             StorageService storageService,
             PvGenereProducer pvGenereProducer,
             PvAccessGuard pvAccessGuard,
-            DocumentRepository documentRepository
+            DocumentRepository documentRepository,
+            PvPreparationService pvPreparationService
     ) {
         this.storageService = storageService;
         this.pvGenereProducer = pvGenereProducer;
         this.pvAccessGuard = pvAccessGuard;
         this.documentRepository = documentRepository;
+        this.pvPreparationService = pvPreparationService;
     }
 
-    @PostMapping("/pv/generer")
+    @PostMapping("/pv/{pvId}")
     public ResponseEntity<Void> genererPv(
-            @RequestParam Long pvId,
-            @RequestParam(defaultValue = "2026-2027") String anneeUniversitaire,
-            @RequestHeader(value = "X-User-Role", required = false) String userRole
+            @PathVariable Long pvId,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole,
+            @RequestHeader(value = "X-User-Id", required = false) String userId
     ) throws IOException {
         pvAccessGuard.checkPvAccess(userRole);
 
-        byte[] pdfBytes = new byte[0];
-        String cleStockage = "pv/pv-" + pvId + ".pdf";
+        String utilisateur = (userId != null && !userId.isBlank()) ? userId : userRole;
 
-        String storedKey = storageService.storePdf(cleStockage, pdfBytes);
+        PvPret pret = pvPreparationService.preparer(pvId, utilisateur);
 
-        DocumentEntity saved = sauvegarderMetadataPv(
-                pvId, storedKey, pdfBytes, userRole, anneeUniversitaire
-        );
+        Document doc = pret.document();
+        Document saved = documentRepository.saveAndFlush(doc);
+
+        String storedKey = storageService.storePdf(saved.getCleStockage(), pret.contenu());
 
         pvGenereProducer.publish(
                 new PvGenereEvent(saved.getId(), storedKey, saved.getVersion(), Instant.now())
@@ -72,19 +73,19 @@ public class DocumentController {
     }
 
     @GetMapping
-    public ResponseEntity<List<DocumentEntity>> listerDocuments() {
+    public ResponseEntity<List<Document>> listerDocuments() {
         return ResponseEntity.ok(documentRepository.findAll());
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<DocumentEntity> getDocumentById(
+    public ResponseEntity<Document> getDocumentById(
             @PathVariable UUID id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole
     ) {
-        DocumentEntity doc = documentRepository.findById(id)
+        Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document introuvable"));
 
-        if ("PV".equalsIgnoreCase(doc.getType())) {
+        if (pvAccessGuard.isPvType(doc.getType())) {
             pvAccessGuard.checkPvAccess(userRole);
         }
         return ResponseEntity.ok(doc);
@@ -95,10 +96,10 @@ public class DocumentController {
             @PathVariable UUID id,
             @RequestHeader(value = "X-User-Role", required = false) String userRole
     ) throws IOException {
-        DocumentEntity doc = documentRepository.findById(id)
+        Document doc = documentRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document introuvable"));
 
-        if ("PV".equalsIgnoreCase(doc.getType())) {
+        if (pvAccessGuard.isPvType(doc.getType())) {
             pvAccessGuard.checkPvAccess(userRole);
         }
 
@@ -111,37 +112,5 @@ public class DocumentController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .body(content);
-    }
-
-    private DocumentEntity sauvegarderMetadataPv(
-            Long pvId,
-            String cleStockage,
-            byte[] pdfBytes,
-            String generePar,
-            String anneeUniversitaire
-    ) {
-        DocumentEntity doc = new DocumentEntity();
-        doc.setType("PV");
-        doc.setTypeMime("application/pdf");
-        doc.setPvId(pvId);
-        doc.setNomFichier("pv-" + pvId + ".pdf");
-        doc.setCleStockage(cleStockage);
-        doc.setTailleOctets((long) pdfBytes.length);
-        doc.setSha256(sha256Hex(pdfBytes));
-        doc.setGenerePar(generePar);
-        doc.setAnneeUniversitaire(anneeUniversitaire);
-        doc.setVersion(1);
-        doc.setDateGeneration(Instant.now());
-        doc.setArchive(false);
-        return documentRepository.save(doc);
-    }
-
-    private String sha256Hex(byte[] data) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(digest.digest(data));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
     }
 }

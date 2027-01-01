@@ -1,6 +1,7 @@
 package ma.eniad.gestion.document.security;
 
 import java.util.Set;
+import ma.eniad.gestion.document.domain.TypeDocument;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,5 +21,9 @@ public class PvAccessGuard {
         if (!PERSONNEL_ROLES.contains(normalized)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès PV réservé au personnel");
         }
+    }
+
+    public boolean isPvType(TypeDocument type) {
+        return type == TypeDocument.PV_PROVISOIRE || type == TypeDocument.PV_DEFINITIF;
     }
 }

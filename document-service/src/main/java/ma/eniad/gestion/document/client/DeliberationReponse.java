@@ -15,12 +15,6 @@ import ma.eniad.gestion.document.pv.StatutPv;
 import ma.eniad.gestion.document.web.error.NotesServiceIndisponibleException;
 import ma.eniad.gestion.document.web.error.PvNonPublieException;
 
-/**
- * JSON de GET /api/pv/{id}/deliberation, au format confirmé par l'équipe de notes-service
- * (exemple : src/test/resources/notes-service/deliberation-exemple.json).
- * Les champs dont le PV n'a pas besoin (divergences, synthese...) sont ignorés.
- * Si le JSON change, seule cette classe est à modifier.
- */
 @JsonIgnoreProperties(ignoreUnknown = true)
 record DeliberationReponse(String statut, String numeroPv, String anneeUniversitaire, String filiereCode,
                            String semestre, String objetElp, Integer session, List<Element> elements,
@@ -43,10 +37,6 @@ record DeliberationReponse(String statut, String numeroPv, String anneeUniversit
     record Decision(String numero, String elementCode, String decision, BigDecimal pointsJury, String motif) {
     }
 
-    /**
-     * Des champs peuvent être vides, sauf le statut, l'année (obligatoire dans la table document) et la
-     * liste des étudiants : sans eux, on refuse plutôt que de produire un PV faux.
-     */
     PvData versPvData(Long pvId, LocalDate dateEdition) {
         StatutPv statutPv = versStatut(pvId);
         if (anneeUniversitaire == null || !anneeUniversitaire.matches("\\d{4}-\\d{4}")) {
