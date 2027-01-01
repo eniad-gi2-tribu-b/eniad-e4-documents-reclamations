@@ -1,0 +1,39 @@
+{
+  "pvId": 1,
+  "anneeUniversitaire": "2025-2026",
+  "filiereCode": "GI",
+  "semestre": "S2",
+  "objetElp": "AIIR2005",
+  "session": 1,
+  "numeroPv": "1",
+  "statut": "PUBLIE",
+  "dateLimiteReclamation": "2026-06-26T10:00:00Z",
+  "synthese": { "etudiants": 22, "semestresValides": 21 },
+  "elements": [
+    { "code": "AIIR2105", "libelle": "ADM SYS", "moduleCode": "AIIR2105", "resultatPropre": true, "enseignantMatricule": "ENS001" },
+    { "code": "AIIR2505", "libelle": "RECH OPER", "moduleCode": "AIIR2505", "resultatPropre": true, "enseignantMatricule": "ENS002" }
+  ],
+  "lignes": [
+    {
+      "ligneFichier": 3,
+      "numero": "123456",
+      "nom": "NOM",
+      "prenom": "Prenom",
+      "moyenne": 11.38,
+      "resultat": "VALIDE",
+      "mention": null,
+      "moyenneSource": 11.38,
+      "resultatSource": "V",
+      "notes": [
+        { "elementCode": "AIIR2105", "valeur": 13.00, "resultat": "VALIDE", "resultatSource": "V", "pointsJury": null, "decisionJury": null },
+        { "elementCode": "AIIR2505", "valeur": 7.00, "resultat": "COMPENSE", "resultatSource": "V", "pointsJury": null, "decisionJury": null }
+      ]
+    }
+  ],
+  "divergences": [
+    { "ligneFichier": 24, "numero": "123477", "elementCode": "AIIR2505", "note": 3.00, "resultatSource": "V", "resultatCalcule": "ELIMINATOIRE", "tranchee": true }
+  ],
+  "decisions": [
+    { "numero": "123477", "elementCode": "AIIR2505", "decision": "NON_VALIDE", "pointsJury": 0, "motif": "Note eliminatoire (3/20)", "auteur": "direction.demo", "date": "2026-06-24T09:30:00Z" }
+  ]
+}
