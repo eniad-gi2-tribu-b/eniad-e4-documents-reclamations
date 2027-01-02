@@ -15,6 +15,7 @@ import ma.eniad.gestion.reclamation.web.dto.ReclamationCreation;
 import ma.eniad.gestion.reclamation.web.dto.ReclamationReponse;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,6 +34,7 @@ public class ReclamationEcritureController {
         this.service = service;
     }
 
+    @PreAuthorize("hasRole('ETUDIANT')")
     @PostMapping
     @Operation(summary = "Déposer une réclamation",
             description = "Rôle : ETUDIANT. La note contestée est lue dans notes-service, jamais saisie. "
@@ -54,6 +56,7 @@ public class ReclamationEcritureController {
         return ResponseEntity.created(URI.create("/api/reclamations/" + creee.id())).body(creee);
     }
 
+    @PreAuthorize("hasRole('ENSEIGNANT')")
     @PatchMapping("/{id}/prise-en-charge")
     @Operation(summary = "Passer en EN_COURS",
             description = "Rôle : ENSEIGNANT destinataire. L'enseignant passe la réclamation en EN_COURS en l'ouvrant.")
@@ -70,6 +73,7 @@ public class ReclamationEcritureController {
         return service.prendreEnCharge(id);
     }
 
+    @PreAuthorize("hasRole('ENSEIGNANT')")
     @PostMapping("/{id}/decision")
     @Operation(summary = "Accepter ou rejeter",
             description = "Rôle : ENSEIGNANT destinataire. Accepter exige une nouvelle note entre 0 et 20, différente "

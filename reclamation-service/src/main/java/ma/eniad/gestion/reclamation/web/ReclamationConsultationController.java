@@ -13,6 +13,7 @@ import ma.eniad.gestion.reclamation.web.dto.ReclamationReponse;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,6 +32,7 @@ public class ReclamationConsultationController {
         this.service = service;
     }
 
+    @PreAuthorize("hasRole('ETUDIANT')")
     @GetMapping("/moi")
     @Operation(summary = "Mes réclamations",
             description = "Rôle : ETUDIANT. Filtrage par numero_etudiant du jeton.")
@@ -49,6 +51,7 @@ public class ReclamationConsultationController {
         return service.detail(id);
     }
 
+    @PreAuthorize("hasAnyRole('ENSEIGNANT','SCOLARITE','DIRECTION')")
     @GetMapping
     @Operation(summary = "Lister les réclamations",
             description = "Rôles : ENSEIGNANT (ses éléments), SCOLARITE, DIRECTION. "
