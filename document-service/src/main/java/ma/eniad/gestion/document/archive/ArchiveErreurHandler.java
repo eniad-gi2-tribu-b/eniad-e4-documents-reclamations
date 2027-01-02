@@ -6,7 +6,8 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-@RestControllerAdvice(assignableTypes = ArchiveController.class)
+// Global : VerrouAnnee est aussi appelé par d'autres contrôleurs (409 et non 500).
+@RestControllerAdvice
 public class ArchiveErreurHandler {
 
     @ExceptionHandler(ArchiveException.class)
